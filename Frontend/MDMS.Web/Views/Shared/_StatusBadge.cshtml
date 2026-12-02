@@ -1,0 +1,15 @@
+@model string
+
+@{
+    var status = Model ?? "Unknown";
+    var badgeClass = status.ToLowerInvariant() switch
+    {
+        "active" or "paid" or "resolved" or "success" => "bg-success-subtle text-success-emphasis border border-success-subtle",
+        "pending" or "warning" => "bg-warning-subtle text-warning-emphasis border border-warning-subtle",
+        "overdue" or "critical" or "faulty" or "failed" => "bg-danger-subtle text-danger-emphasis border border-danger-subtle",
+        "deactivated" or "inactive" => "bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle",
+        _ => "bg-primary-subtle text-primary-emphasis border border-primary-subtle"
+    };
+}
+
+<span class="badge @badgeClass">@status</span>

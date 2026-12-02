@@ -1,0 +1,63 @@
+@model MDMS.Web.ViewModels.Enterprise.ZoneListViewModel
+
+@{
+    ViewData["Title"] = "Zone Management";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h2 class="mb-0">Zone Management</h2>
+        <p class="text-muted small mb-0">Live seeded zones retrieved via Backend GET /api/zones</p>
+    </div>
+    <a asp-action="Zones" class="btn btn-outline-primary btn-sm">Refresh</a>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.ErrorMessage))
+{
+    <div class="alert alert-danger d-flex justify-content-between align-items-center" role="alert">
+        <div>
+            <strong>Backend Unavailable:</strong> @Model.ErrorMessage
+        </div>
+        <a asp-action="Zones" class="btn btn-sm btn-danger">Retry</a>
+    </div>
+}
+else if (!Model.Zones.Any())
+{
+    <div class="alert alert-info">No zones found in the database.</div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped table-hover align-middle border">
+            <thead class="table-dark">
+                <tr>
+                    <th>Zone ID</th>
+                    <th>Zone Name</th>
+                    <th>Location</th>
+                    <th>Pincode</th>
+                    <th>Assigned Admin</th>
+                    <th>Meters</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var zone in Model.Zones)
+                {
+                    var badgeClass = zone.Status.Equals("Active", StringComparison.OrdinalIgnoreCase)
+                        ? "bg-success"
+                        : "bg-secondary";
+
+                    <tr>
+                        <td class="font-monospace">@zone.Id</td>
+                        <td class="fw-semibold">@zone.Name</td>
+                        <td>@zone.Location</td>
+                        <td>@zone.Pincode</td>
+                        <td>@zone.AdminName</td>
+                        <td>@zone.MeterCount</td>
+                        <td><span class="badge @badgeClass">@zone.Status</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

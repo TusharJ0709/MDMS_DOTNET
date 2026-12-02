@@ -1,0 +1,22 @@
+@model MDMS.Web.Views.Shared.StatCardViewModel
+
+<div class="card shadow-sm h-100">
+    <div class="card-body d-flex flex-column justify-content-between">
+        <div>
+            <div class="text-muted small text-uppercase fw-semibold">@Model.Label</div>
+            <div class="fs-3 fw-bold my-1">@Model.Value</div>
+            @if (!string.IsNullOrWhiteSpace(Model.Hint))
+            {
+                <div class="small text-muted">@Model.Hint</div>
+            }
+        </div>
+        @if (!string.IsNullOrWhiteSpace(Model.LinkUrl))
+        {
+            <div class="mt-3 pt-2 border-top">
+                <a href="@Model.LinkUrl" class="small text-decoration-none fw-semibold">
+                    @(Model.LinkText ?? "View details") &rarr;
+                </a>
+            </div>
+        }
+    </div>
+</div>

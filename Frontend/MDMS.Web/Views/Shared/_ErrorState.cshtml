@@ -1,0 +1,11 @@
+@model MDMS.Web.Views.Shared.ErrorStateViewModel
+
+<div class="alert alert-danger d-flex justify-content-between align-items-center my-3" role="alert">
+    <div>
+        <strong>Unable to load data:</strong> @Model.Message
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Model.RetryUrl))
+    {
+        <a href="@Model.RetryUrl" class="btn btn-sm btn-danger">Retry</a>
+    }
+</div>

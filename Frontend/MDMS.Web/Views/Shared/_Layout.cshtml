@@ -1,0 +1,218 @@
+﻿@{
+    var currentRole = Context.Request.Cookies["MDMS.PreviewRole"] ?? "EndUser";
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
+
+    string RoleLabel(string r) => r switch
+    {
+        "ZoneAdmin" => "Zone Admin",
+        "EnterpriseAdmin" => "Enterprise Admin",
+        _ => "End-User"
+    };
+
+    string ActiveClass(string ctrl, string act) =>
+        string.Equals(currentController, ctrl, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(currentAction, act, StringComparison.OrdinalIgnoreCase)
+            ? "active bg-primary text-white"
+            : "link-body-emphasis";
+}
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - MDMS</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <script>
+        // Apply saved theme immediately to prevent light/dark flash
+        (function () {
+            const savedTheme = localStorage.getItem('mdms-theme') || 'light';
+            document.documentElement.setAttribute('data-bs-theme', savedTheme);
+        })();
+    </script>
+</head>
+<body class="bg-body-tertiary">
+    <!-- Top Shared Header -->
+    <header class="navbar navbar-expand-lg border-bottom bg-body sticky-top px-3 shadow-sm">
+        <div class="d-flex align-items-center gap-2">
+            <button class="btn btn-outline-secondary d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#mdmsSidebar" aria-controls="mdmsSidebar">
+                &#9776;
+            </button>
+            <a class="navbar-brand fw-bold text-primary mb-0" asp-controller="Home" asp-action="Index">
+                &#9889; MDMS
+            </a>
+            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle d-none d-sm-inline">
+                Phase 1 Preview: @RoleLabel(currentRole)
+            </span>
+        </div>
+
+        <div class="ms-auto d-flex align-items-center gap-2 gap-md-3">
+            <!-- Temporary Development Role Switcher -->
+            <div class="dropdown">
+                <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    Role: @RoleLabel(currentRole)
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    <li><h6 class="dropdown-header">Dev Role Switcher</h6></li>
+                    <li><a class="dropdown-item @(currentRole == "EndUser" ? "active" : "")" asp-controller="RoleSwitcher" asp-action="Switch" asp-route-role="EndUser">End-User</a></li>
+                    <li><a class="dropdown-item @(currentRole == "ZoneAdmin" ? "active" : "")" asp-controller="RoleSwitcher" asp-action="Switch" asp-route-role="ZoneAdmin">Zone Admin</a></li>
+                    <li><a class="dropdown-item @(currentRole == "EnterpriseAdmin" ? "active" : "")" asp-controller="RoleSwitcher" asp-action="Switch" asp-route-role="EnterpriseAdmin">Enterprise Admin</a></li>
+                </ul>
+            </div>
+
+            <!-- Language Selector (Layout Only) -->
+            <select class="form-select form-select-sm w-auto d-none d-md-block" aria-label="Language selector">
+                <option value="en" selected>EN</option>
+                <option value="hi">HI</option>
+                <option value="kn">KN</option>
+            </select>
+
+            <!-- Light / Dark Theme Toggle -->
+            <button id="themeToggleBtn" type="button" class="btn btn-sm btn-outline-secondary" title="Toggle light/dark theme">
+                <span id="themeIcon">&#9790;</span>
+            </button>
+
+            <!-- Notification Bell with Static Unread Count -->
+            <a asp-controller="EndUser" asp-action="Alerts" class="btn btn-sm btn-outline-secondary position-relative" title="Notifications">
+                &#128276;
+                <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
+                    3
+                    <span class="visually-hidden">unread notifications</span>
+                </span>
+            </a>
+
+            <!-- Shared Profile Menu -->
+            <div class="dropdown">
+                <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    Account
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    <li><a class="dropdown-item" asp-controller="Account" asp-action="ProfileSettings">Profile</a></li>
+                    <li><a class="dropdown-item" asp-controller="Account" asp-action="ProfileSettings">Settings</a></li>
+                    <li><hr class="dropdown-divider" /></li>
+                    <li><a class="dropdown-item text-danger" asp-controller="Account" asp-action="Login">Logout</a></li>
+                </ul>
+            </div>
+        </div>
+    </header>
+
+    <div class="container-fluid">
+        <div class="row">
+            <!-- Collapsible Role-Specific Sidebar -->
+            <nav id="mdmsSidebar" class="offcanvas-lg offcanvas-start col-lg-2 bg-body border-end min-vh-100 p-3" tabindex="-1">
+                <div class="offcanvas-header d-lg-none border-bottom mb-3">
+                    <h5 class="offcanvas-title fw-bold text-primary">MDMS Navigation</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#mdmsSidebar"></button>
+                </div>
+
+                <div class="offcanvas-body d-flex flex-column p-0">
+                    <small class="text-uppercase text-muted fw-semibold mb-2 px-2">@RoleLabel(currentRole) Menu</small>
+
+                    <ul class="nav nav-pills flex-column gap-1 mb-auto">
+                        @if (currentRole == "EndUser")
+                        {
+                            <li class="nav-item">
+                                <a class="nav-link @ActiveClass("EndUser", "Dashboard")" asp-controller="EndUser" asp-action="Dashboard">Dashboard</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link @ActiveClass("EndUser", "Bills")" asp-controller="EndUser" asp-action="Bills">Bills &amp; Payments</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link @ActiveClass("EndUser", "MeterData")" asp-controller="EndUser" asp-action="MeterData">Meter Data</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link @ActiveClass("EndUser", "Alerts")" asp-controller="EndUser" asp-action="Alerts">Alerts</a>
+                            </li>
+                        }
+                        else if (currentRole == "ZoneAdmin")
+                        {
+                            <li class="nav-item">
+                                <a class="nav-link @ActiveClass("Zone", "Dashboard")" asp-controller="Zone" asp-action="Dashboard">Dashboard</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link @ActiveClass("Zone", "Meters")" asp-controller="Zone" asp-action="Meters">Meter Management</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link @ActiveClass("Zone", "Users")" asp-controller="Zone" asp-action="Users">User Management</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link @ActiveClass("Zone", "Reports")" asp-controller="Zone" asp-action="Reports">Reports &amp; Analytics</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link @ActiveClass("Zone", "Alerts")" asp-controller="Zone" asp-action="Alerts">Alerts</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link @ActiveClass("Zone", "Settings")" asp-controller="Zone" asp-action="Settings">Settings</a>
+                            </li>
+                        }
+                        else if (currentRole == "EnterpriseAdmin")
+                        {
+                            <li class="nav-item">
+                                <a class="nav-link @ActiveClass("Enterprise", "Dashboard")" asp-controller="Enterprise" asp-action="Dashboard">Dashboard</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link @ActiveClass("Enterprise", "Zones")" asp-controller="Enterprise" asp-action="Zones">Zone Management</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link @ActiveClass("Enterprise", "Meters")" asp-controller="Enterprise" asp-action="Meters">Meter Management</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link @ActiveClass("Enterprise", "Users")" asp-controller="Enterprise" asp-action="Users">User &amp; Role Management</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link @ActiveClass("Enterprise", "Reports")" asp-controller="Enterprise" asp-action="Reports">Reports &amp; Analytics</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link @ActiveClass("Enterprise", "Alerts")" asp-controller="Enterprise" asp-action="Alerts">Alerts</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link @ActiveClass("Enterprise", "AuditLogs")" asp-controller="Enterprise" asp-action="AuditLogs">Audit Logs</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link @ActiveClass("Enterprise", "Settings")" asp-controller="Enterprise" asp-action="Settings">Settings</a>
+                            </li>
+                        }
+                    </ul>
+
+                    <hr />
+                    <small class="text-uppercase text-muted fw-semibold mb-2 px-2">Utility Previews</small>
+                    <ul class="nav nav-pills flex-column gap-1 small">
+                        <li class="nav-item"><a class="nav-link py-1 link-body-emphasis" asp-controller="Account" asp-action="Login">Login UI</a></li>
+                        <li class="nav-item"><a class="nav-link py-1 link-body-emphasis" asp-controller="Utility" asp-action="Maintenance">Maintenance</a></li>
+                        <li class="nav-item"><a class="nav-link py-1 link-body-emphasis" asp-controller="Utility" asp-action="AccessDenied">Access Denied</a></li>
+                    </ul>
+                </div>
+            </nav>
+
+            <!-- Main Content Area -->
+            <main class="col-lg-10 px-4 py-4">
+                @RenderBody()
+            </main>
+        </div>
+    </div>
+
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    <script>
+        (function () {
+            const btn = document.getElementById('themeToggleBtn');
+            const icon = document.getElementById('themeIcon');
+            function updateIcon(theme) {
+                icon.innerHTML = theme === 'dark' ? '&#9728;' : '&#9790;';
+            }
+            updateIcon(document.documentElement.getAttribute('data-bs-theme'));
+
+            btn?.addEventListener('click', function () {
+                const current = document.documentElement.getAttribute('data-bs-theme');
+                const next = current === 'dark' ? 'light' : 'dark';
+                document.documentElement.setAttribute('data-bs-theme', next);
+                localStorage.setItem('mdms-theme', next);
+                updateIcon(next);
+            });
+        })();
+    </script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

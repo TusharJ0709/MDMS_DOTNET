@@ -1,0 +1,5 @@
+<Solution>
+  <Folder Name="/Frontend/">
+    <Project Path="Frontend/MDMS.Web/MDMS.Web.csproj" />
+  </Folder>
+</Solution>
