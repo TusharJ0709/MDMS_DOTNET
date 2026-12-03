@@ -1,14 +1,39 @@
+@using System.Text.Json
 @using MDMS.Web.Views.Shared
 @model MDMS.Web.ViewModels.EnterpriseMetersViewModel
-@{ ViewData["Title"] = "Enterprise Meter Management"; }
+@{
+    ViewData["Title"] = "Enterprise Meter Management";
+    var zoneTotals = Model.Meters
+        .GroupBy(m => m.ZoneName)
+        .Select(g => new { Zone = g.Key, TotalReading = Math.Round(g.Sum(m => m.LastReading), 2) })
+        .OrderBy(x => x.Zone)
+        .ToList();
+}
 
-<partial name="Partials/_PageHeader" model='new PageHeaderViewModel("Enterprise Meter Management", "All smart meters across every zone")' />
+<partial name="Partials/_PageHeader" model='new PageHeaderViewModel("Enterprise Meter Management", "Cross-zone smart meter inventory and cumulative zone readings")' />
+
+@if (!string.IsNullOrEmpty(Model.ErrorMessage))
+{
+    <partial name="Partials/_ErrorState" model='new ErrorStateViewModel(Model.ErrorMessage, Url.Action("Meters"))' />
+    return;
+}
+
+@if (zoneTotals.Any())
+{
+    <div class="card shadow-sm mb-4 p-3">
+        <div class="fw-bold small text-uppercase text-muted mb-2">Total Recorded Consumption by Zone (kWh)</div>
+        <canvas id="entMetersZoneChart" height="75"></canvas>
+    </div>
+}
 
 <form method="get" class="row g-2 mb-3">
     <div class="col-md-3">
         <select name="zoneId" class="form-select form-select-sm" onchange="this.form.submit()">
             <option value="">All Zones</option>
-            @foreach (var z in Model.Zones) { <option value="@z.Id" selected="@(z.Id == Model.SelectedZoneId)">@z.Name</option> }
+            @foreach (var z in Model.Zones)
+            {
+                <option value="@z.Id" selected="@(z.Id == Model.SelectedZoneId)">@z.Name</option>
+            }
         </select>
     </div>
     <div class="col-md-3">
@@ -18,13 +43,27 @@
             <option value="Inactive" selected="@(Model.SelectedStatus == "Inactive")">Inactive</option>
         </select>
     </div>
-    <div class="col-md-4"><input name="q" value="@Model.Search" class="form-control form-control-sm" placeholder="Search meter or owner..." /></div>
-    <div class="col-auto"><button type="submit" class="btn btn-primary btn-sm">Filter</button></div>
+    <div class="col-md-4">
+        <input name="q" value="@Model.Search" class="form-control form-control-sm" placeholder="Search meter ID or owner..." />
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+    </div>
 </form>
 
 <div class="table-responsive bg-body rounded shadow-sm border">
     <table class="table table-hover align-middle mb-0">
-        <thead class="table-light"><tr><th>Meter ID</th><th>Zone</th><th>Owner</th><th>Last Reading</th><th>Status</th></tr></thead>
+        <thead class="table-light">
+            <tr>
+                <th>Meter ID</th>
+                <th>Zone</th>
+                <th>Owner</th>
+                <th>Tariff</th>
+                <th>Last Reading</th>
+                <th>Status</th>
+                <th class="text-end">Action</th>
+            </tr>
+        </thead>
         <tbody>
             @foreach (var m in Model.Meters)
             {
@@ -32,10 +71,33 @@
                     <td class="font-monospace">@m.Id</td>
                     <td class="fw-semibold">@m.ZoneName</td>
                     <td>@m.OwnerName</td>
+                    <td class="small text-muted">@m.TariffCategory</td>
                     <td>@m.LastReading.ToString("N2") kWh</td>
                     <td><partial name="Partials/_StatusBadge" model="m.Status" /></td>
+                    <td class="text-end">
+                        <a asp-controller="Zone" asp-action="MeterDetails" asp-route-id="@m.Id" class="btn btn-sm btn-outline-primary">Details</a>
+                    </td>
                 </tr>
             }
         </tbody>
     </table>
 </div>
+
+@section Scripts {
+    <script>
+        const zChartData = @Html.Raw(JsonSerializer.Serialize(zoneTotals));
+        if (zChartData.length > 0) {
+            new Chart(document.getElementById('entMetersZoneChart'), {
+                type: 'bar',
+                data: {
+                    labels: zChartData.map(x => x.Zone),
+                    datasets: [{
+                        label: 'Cumulative Zone Consumption (kWh)',
+                        data: zChartData.map(x => x.TotalReading),
+                        backgroundColor: '#0d6efd'
+                    }]
+                }
+            });
+        }
+    </script>
+}
