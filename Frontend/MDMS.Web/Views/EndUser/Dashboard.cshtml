@@ -1,0 +1,116 @@
+@using System.Text.Json
+@using MDMS.Web.Views.Shared
+@model MDMS.Web.ViewModels.EndUserDashboardViewModel
+@{ ViewData["Title"] = "End-User Dashboard"; }
+
+@if (!string.IsNullOrEmpty(Model.ErrorMessage))
+{
+    <partial name="Partials/_ErrorState" model='new ErrorStateViewModel(Model.ErrorMessage, Url.Action("Dashboard"))' />
+    return;
+}
+@if (Model.Data is null)
+{
+    <partial name="Partials/_EmptyState" model='new EmptyStateViewModel("No Customer Data", "Seeded customer profile was not found.")' />
+    return;
+}
+
+@{ var d = Model.Data; }
+
+<!-- Welcome Banner -->
+<div class="card bg-primary text-white shadow-sm mb-4">
+    <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <h3 class="fw-bold mb-1">Welcome back, @d.CustomerName</h3>
+            <p class="mb-0 small opacity-75">
+                @DateTime.Now.ToString("dddd, dd MMM yyyy") &bull; Zone: <strong>@d.ZoneName</strong> &bull; Primary Meter: <span class="font-monospace">@d.PrimaryMeterId</span>
+            </p>
+        </div>
+        <div class="text-md-end small">
+            <span class="badge bg-light text-primary">Last Synced: @d.LastSyncedAt.ToLocalTime().ToString("dd MMM, HH:mm")</span>
+        </div>
+    </div>
+</div>
+
+<!-- 4 StatCards -->
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">
+        <partial name="Partials/_StatCard" model='new StatCardViewModel("Current Consumption", $"{d.CurrentConsumptionKwh:N1} kWh", $"Meter {d.PrimaryMeterId}")' />
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <partial name="Partials/_StatCard" model='new StatCardViewModel("This Month Bill", $"₹{d.CurrentMonthBillAmount:N2}", $"Due: {d.CurrentMonthDueDate?.ToString("dd MMM yyyy") ?? "N/A"}")' />
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <partial name="Partials/_StatCard" model='new StatCardViewModel("Outstanding Balance", $"₹{d.OutstandingBalance:N2}", "Pending & overdue total")' />
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <partial name="Partials/_StatCard" model='new StatCardViewModel("Last Payment", $"₹{d.LastPaymentAmount:N2}", $"Paid on: {d.LastPaidOn?.ToString("dd MMM yyyy") ?? "N/A"}")' />
+    </div>
+</div>
+
+<!-- Consumption Overview Chart + Quick Actions -->
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-transparent d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span class="fw-bold">Consumption Overview (kWh)</span>
+                <div class="btn-group btn-group-sm" role="group">
+                    <button type="button" class="btn btn-outline-primary active" onclick="setRange('day', this)">Day (24h)</button>
+                    <button type="button" class="btn btn-outline-primary" onclick="setRange('week', this)">Week (7d)</button>
+                    <button type="button" class="btn btn-outline-primary" onclick="setRange('month', this)">Month (W1–W5)</button>
+                    <button type="button" class="btn btn-outline-primary" onclick="setRange('year', this)">Year (12m)</button>
+                </div>
+            </div>
+            <div class="card-body">
+                <canvas id="endUserChart" height="120"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-transparent fw-bold">Quick Actions</div>
+            <div class="card-body d-grid gap-2">
+                <a asp-action="Bills" class="btn btn-primary text-start">Pay Bill &rarr;</a>
+                <a asp-action="Bills" class="btn btn-outline-primary text-start">View Bill History &rarr;</a>
+                <a asp-action="MeterData" class="btn btn-outline-primary text-start">View Detailed Usage &rarr;</a>
+                <a asp-controller="Account" asp-action="ProfileSettings" class="btn btn-outline-secondary text-start">Manage Notifications &rarr;</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const seriesData = {
+            day: @Html.Raw(JsonSerializer.Serialize(d.DaySeries)),
+            week: @Html.Raw(JsonSerializer.Serialize(d.WeekSeries)),
+            month: @Html.Raw(JsonSerializer.Serialize(d.MonthSeries)),
+            year: @Html.Raw(JsonSerializer.Serialize(d.YearSeries))
+        };
+
+        const ctx = document.getElementById('endUserChart');
+        let chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: seriesData.day.map(x => x.Period),
+                datasets: [{
+                    label: 'Current Period (kWh)',
+                    data: seriesData.day.map(x => x.Value),
+                    borderColor: '#0d6efd',
+                    backgroundColor: 'rgba(13,110,253,0.12)',
+                    fill: true,
+                    tension: 0.3
+                }]
+            }
+        });
+
+        function setRange(range, btn) {
+            document.querySelectorAll('.btn-group .btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            const items = seriesData[range] || [];
+            chart.data.labels = items.map(x => x.Period);
+            chart.data.datasets[0].data = items.map(x => x.Value);
+            chart.update();
+        }
+    </script>
+}

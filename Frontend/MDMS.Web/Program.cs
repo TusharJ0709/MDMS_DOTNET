@@ -14,6 +14,7 @@ builder.Services.AddHttpClient("MDMS.API", client =>
 });
 
 builder.Services.AddTransient<ZonesApiClient>();
+builder.Services.AddTransient<MdmsApiClient>();
 
 var app = builder.Build();
 
@@ -26,6 +27,7 @@ if (!app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
+app.UseStatusCodePagesWithReExecute("/Utility/StatusCode", "?code={0}");
 app.UseAuthorization();
 
 app.MapControllerRoute(

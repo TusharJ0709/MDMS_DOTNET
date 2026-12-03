@@ -1,0 +1,51 @@
+@using System.Text.Json
+@using MDMS.Web.Views.Shared
+@model MDMS.Web.ViewModels.MeterDetailsViewModel
+@{ ViewData["Title"] = "Meter Details"; }
+
+<partial name="Partials/_PageHeader" model='new PageHeaderViewModel("Meter Details", "Asset metadata, usage trend and recent readings", Url.Action("Meters", Model.BackController), "Back to Meters")' />
+
+@if (Model.Meter is null)
+{
+    <partial name="Partials/_EmptyState" model='new EmptyStateViewModel("Meter Not Found", "No meter matches the specified ID.")' />
+    return;
+}
+@{ var m = Model.Meter; }
+
+<div class="card shadow-sm mb-4">
+    <div class="card-body row g-3">
+        <div class="col-md-3"><small class="text-muted d-block">Meter ID</small><strong class="font-monospace">@m.Id</strong></div>
+        <div class="col-md-3"><small class="text-muted d-block">Owner</small><strong>@m.OwnerName</strong></div>
+        <div class="col-md-3"><small class="text-muted d-block">Zone</small><strong>@m.ZoneName</strong></div>
+        <div class="col-md-3"><small class="text-muted d-block">Status</small><partial name="Partials/_StatusBadge" model="m.Status" /></div>
+        <div class="col-md-3"><small class="text-muted d-block">Installed Date</small><span>@m.InstalledDate.ToString("dd MMM yyyy")</span></div>
+        <div class="col-md-3"><small class="text-muted d-block">Tariff Category</small><span>@m.TariffCategory</span></div>
+        <div class="col-md-3"><small class="text-muted d-block">Last Reading</small><strong>@m.LastReading.ToString("N2") kWh</strong></div>
+        <div class="col-md-3"><small class="text-muted d-block">Address</small><span>@m.Address</span></div>
+    </div>
+</div>
+
+@if (Model.Readings is not null && Model.Readings.DailyReadings.Any())
+{
+    <div class="card shadow-sm mb-4 p-3"><canvas id="meterDetailChart" height="90"></canvas></div>
+    <div class="table-responsive bg-body rounded shadow-sm border">
+        <table class="table table-sm table-striped mb-0">
+            <thead class="table-light"><tr><th>Date</th><th>Reading</th><th>Difference</th><th>Notes</th></tr></thead>
+            <tbody>
+                @foreach (var r in Model.Readings.DailyReadings.Take(15))
+                {
+                    <tr><td>@r.Date</td><td>@r.Reading.ToString("N2")</td><td>+@r.Difference.ToString("N2")</td><td>@r.Notes</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @section Scripts {
+        <script>
+            const pts = @Html.Raw(JsonSerializer.Serialize(Model.Readings.DailyReadings.Take(14).Reverse()));
+            new Chart(document.getElementById('meterDetailChart'), {
+                type: 'line',
+                data: { labels: pts.map(p => p.Date), datasets: [{ label: 'Daily Usage (kWh)', data: pts.map(p => p.Difference), borderColor: '#198754', tension: 0.3 }] }
+            });
+        </script>
+    }
+}

@@ -1,0 +1,53 @@
+@using MDMS.Web.Views.Shared
+@model MDMS.Web.ViewModels.ZoneUsersViewModel
+@{ ViewData["Title"] = "User Management"; }
+
+<partial name="Partials/_PageHeader" model='new PageHeaderViewModel($"Customer Management — {Model.ZoneName}", "Consumers registered in your zone")' />
+
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-4"><input name="q" value="@Model.Search" class="form-control form-control-sm" placeholder="Search customer name or email..." /></div>
+    <div class="col-auto"><button type="submit" class="btn btn-outline-primary btn-sm">Search</button></div>
+</form>
+
+@if (Model.SelectedCustomer is not null)
+{
+    <div class="card border-primary shadow-sm mb-4">
+        <div class="card-header bg-primary text-white d-flex justify-content-between">
+            <span>Customer Profile: <strong>@Model.SelectedCustomer.Name</strong> (@Model.SelectedCustomer.Email)</span>
+            <a asp-action="Users" class="btn btn-sm btn-light">Close</a>
+        </div>
+        <div class="card-body">
+            <p class="small mb-2">Phone: @Model.SelectedCustomer.Phone &bull; Joined: @Model.SelectedCustomer.JoinedAt</p>
+            <h6 class="fw-bold">Associated Meters (@Model.SelectedCustomer.Meters.Count)</h6>
+            <ul class="list-group list-group-flush">
+                @foreach (var m in Model.SelectedCustomer.Meters)
+                {
+                    <li class="list-group-item d-flex justify-content-between px-0">
+                        <span><strong class="font-monospace">@m.Id</strong> — @m.Address (@m.TariffCategory)</span>
+                        <a asp-action="MeterDetails" asp-route-id="@m.Id" class="btn btn-sm btn-outline-primary">Inspect Meter</a>
+                    </li>
+                }
+            </ul>
+        </div>
+    </div>
+}
+
+<div class="table-responsive bg-body rounded shadow-sm border">
+    <table class="table table-hover align-middle mb-0">
+        <thead class="table-light"><tr><th>Customer ID</th><th>Name</th><th>Email</th><th>Phone</th><th>Meters</th><th>Status</th><th class="text-end">Action</th></tr></thead>
+        <tbody>
+            @foreach (var c in Model.Customers)
+            {
+                <tr>
+                    <td class="font-monospace">@c.Id</td>
+                    <td class="fw-semibold">@c.Name</td>
+                    <td>@c.Email</td>
+                    <td>@c.Phone</td>
+                    <td>@c.MeterCount</td>
+                    <td><partial name="Partials/_StatusBadge" model="c.Status" /></td>
+                    <td class="text-end"><a asp-action="Users" asp-route-customerId="@c.Id" class="btn btn-sm btn-outline-primary">View</a></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

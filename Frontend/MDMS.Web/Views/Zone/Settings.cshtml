@@ -1,0 +1,20 @@
+@using MDMS.Web.Views.Shared
+@model MDMS.Web.ViewModels.ZoneSettingsViewModel
+@{ ViewData["Title"] = "Zone Settings"; }
+
+<partial name="Partials/_PageHeader" model='new PageHeaderViewModel($"Zone Settings — {Model.ZoneName}", "Alert thresholds and zone notification channels")' />
+@if (!string.IsNullOrEmpty(Model.StatusMessage)) { <div class="alert alert-info">@Model.StatusMessage</div> }
+
+<form method="post" class="card shadow-sm p-4">
+    <div class="row g-3">
+        <div class="col-md-6"><label class="form-label">High Consumption Threshold (kWh)</label><input name="Settings.HighConsumption" value="@(Model.Settings?.HighConsumption ?? 500)" type="number" class="form-control" required /></div>
+        <div class="col-md-6"><label class="form-label">Low Consumption Threshold (kWh)</label><input name="Settings.LowConsumption" value="@(Model.Settings?.LowConsumption ?? 10)" type="number" class="form-control" required /></div>
+        <div class="col-md-6"><label class="form-label">Abnormal Reading Frequency (Hours)</label><input name="Settings.AbnormalFrequencyHours" value="@(Model.Settings?.AbnormalFrequencyHours ?? 6)" type="number" class="form-control" required /></div>
+        <div class="col-md-6"><label class="form-label">Inactive Meter Duration (Days)</label><input name="Settings.InactiveMeterDays" value="@(Model.Settings?.InactiveMeterDays ?? 3)" type="number" class="form-control" required /></div>
+        <div class="col-12">
+            <div class="form-check form-switch"><input class="form-check-input" type="checkbox" checked="@(Model.Settings?.EmailEnabled ?? true)" /><label class="form-check-label">Enable Zone Email Alerts</label></div>
+            <div class="form-check form-switch"><input class="form-check-input" type="checkbox" checked="@(Model.Settings?.SmsEnabled ?? false)" /><label class="form-check-label">Enable Zone SMS Alerts</label></div>
+        </div>
+    </div>
+    <div class="mt-3"><button type="submit" class="btn btn-primary btn-sm">Save Thresholds (Preview)</button></div>
+</form>

@@ -1,0 +1,24 @@
+@using MDMS.Web.Views.Shared
+@model MDMS.Web.ViewModels.EnterpriseZoneDetailsViewModel
+@{ ViewData["Title"] = "Zone Details"; }
+
+<partial name="Partials/_PageHeader" model='new PageHeaderViewModel(Model.Zone?.Name ?? "Zone Details", Model.Zone?.Description, Url.Action("Zones"), "Back to Zones")' />
+
+<ul class="nav nav-tabs mb-3">
+    <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#zMeters" type="button">Meters (@Model.Meters.Count)</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#zUsers" type="button">Users (@Model.Users.Count)</button></li>
+</ul>
+<div class="tab-content bg-body p-3 border rounded shadow-sm">
+    <div class="tab-pane fade show active" id="zMeters">
+        <table class="table table-sm mb-0">
+            <thead><tr><th>Meter ID</th><th>Owner</th><th>Last Reading</th><th>Status</th></tr></thead>
+            <tbody>@foreach (var m in Model.Meters) { <tr><td class="font-monospace">@m.Id</td><td>@m.OwnerName</td><td>@m.LastReading.ToString("N2")</td><td><partial name="Partials/_StatusBadge" model="m.Status" /></td></tr> }</tbody>
+        </table>
+    </div>
+    <div class="tab-pane fade" id="zUsers">
+        <table class="table table-sm mb-0">
+            <thead><tr><th>User ID</th><th>Name</th><th>Email</th><th>Role</th><th>Status</th></tr></thead>
+            <tbody>@foreach (var u in Model.Users) { <tr><td class="font-monospace">@u.Id</td><td>@u.Name</td><td>@u.Email</td><td>@u.Role</td><td><partial name="Partials/_StatusBadge" model="u.Status" /></td></tr> }</tbody>
+        </table>
+    </div>
+</div>

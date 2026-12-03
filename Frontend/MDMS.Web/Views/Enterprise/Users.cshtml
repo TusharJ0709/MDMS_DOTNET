@@ -1,0 +1,51 @@
+@using MDMS.Web.Views.Shared
+@model MDMS.Web.ViewModels.EnterpriseUsersViewModel
+@{
+    ViewData["Title"] = "User & Role Management";
+    var allUsers = Model.Admins.Concat(Model.Consumers).ToList();
+    var activeCount = allUsers.Count(u => u.Status.Equals("Active", StringComparison.OrdinalIgnoreCase));
+    var inactiveCount = allUsers.Count - activeCount;
+}
+
+<partial name="Partials/_PageHeader" model='new PageHeaderViewModel("User & Role Management", "Organisation-wide directory (Customers are onboarded by Zone Admins)")' />
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-4">
+        <div class="card shadow-sm p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="fw-bold small">User Status Breakdown</span>
+                <select class="form-select form-select-sm w-auto"><option>2026</option><option>2025</option></select>
+            </div>
+            <canvas id="userDonutChart" height="180"></canvas>
+        </div>
+    </div>
+    <div class="col-lg-8">
+        <ul class="nav nav-tabs mb-3">
+            <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabAdmins" type="button">Admins (@Model.Admins.Count)</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabConsumers" type="button">Consumers (@Model.Consumers.Count)</button></li>
+        </ul>
+        <div class="tab-content bg-body border rounded shadow-sm p-2">
+            <div class="tab-pane fade show active" id="tabAdmins">
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Role</th><th>Zone</th><th>Status</th></tr></thead>
+                    <tbody>@foreach (var u in Model.Admins) { <tr><td class="font-monospace">@u.Id</td><td>@u.Name</td><td>@u.Email</td><td>@u.Role</td><td>@(u.ZoneId ?? "All")</td><td><partial name="Partials/_StatusBadge" model="u.Status" /></td></tr> }</tbody>
+                </table>
+            </div>
+            <div class="tab-pane fade" id="tabConsumers">
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Role</th><th>Zone</th><th>Status</th></tr></thead>
+                    <tbody>@foreach (var u in Model.Consumers) { <tr><td class="font-monospace">@u.Id</td><td>@u.Name</td><td>@u.Email</td><td>@u.Role</td><td>@u.ZoneId</td><td><partial name="Partials/_StatusBadge" model="u.Status" /></td></tr> }</tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        new Chart(document.getElementById('userDonutChart'), {
+            type: 'doughnut',
+            data: { labels: ['Active', 'Deactivated'], datasets: [{ data: [@activeCount, @inactiveCount], backgroundColor: ['#198754', '#6c757d'] }] }
+        });
+    </script>
+}

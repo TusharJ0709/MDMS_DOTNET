@@ -1,0 +1,16 @@
+@using MDMS.Web.Views.Shared
+@model MDMS.Web.ViewModels.EnterpriseSettingsViewModel
+@{ ViewData["Title"] = "Enterprise Settings & Configuration"; }
+<partial name="Partials/_PageHeader" model='new PageHeaderViewModel("Enterprise Settings & Configuration", "Global retention, session and localisation defaults")' />
+@if (!string.IsNullOrEmpty(Model.StatusMessage)) { <div class="alert alert-info">@Model.StatusMessage</div> }
+<form method="post" class="card shadow-sm p-4">
+    <div class="row g-3">
+        <div class="col-md-4"><label class="form-label">Data Retention (Years)</label><input value="@(Model.Settings?.DataRetentionYears ?? 5)" type="number" class="form-control" required /></div>
+        <div class="col-md-4"><label class="form-label">Auto-Logout Policy (Minutes)</label><input value="@(Model.Settings?.AutoLogoutMinutes ?? 30)" type="number" class="form-control" required /></div>
+        <div class="col-md-4"><label class="form-label">Audit Log Retention (Years)</label><input value="@(Model.Settings?.AuditRetentionYears ?? 7)" type="number" class="form-control" required /></div>
+        <div class="col-md-4"><label class="form-label">Time Zone</label><input value="@(Model.Settings?.TimeZone ?? "Asia/Kolkata")" class="form-control" required /></div>
+        <div class="col-md-4"><label class="form-label">Default Language</label><input value="@(Model.Settings?.Language ?? "en-IN")" class="form-control" required /></div>
+        <div class="col-md-4"><label class="form-label">Currency</label><input value="@(Model.Settings?.Currency ?? "INR")" class="form-control" required /></div>
+    </div>
+    <div class="mt-3"><button type="submit" class="btn btn-primary btn-sm">Save Configuration (Preview)</button></div>
+</form>

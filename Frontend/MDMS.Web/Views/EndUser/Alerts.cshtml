@@ -1,0 +1,30 @@
+@using MDMS.Web.Views.Shared
+@model MDMS.Web.ViewModels.EndUserAlertsViewModel
+@{ ViewData["Title"] = "Alerts & Notifications"; }
+
+<partial name="Partials/_PageHeader" model='new PageHeaderViewModel("Alerts & Notifications", "Billing, payment and consumption notifications")' />
+
+<div class="btn-group btn-group-sm mb-3">
+    <a asp-action="Alerts" asp-route-unreadOnly="false" class="btn btn-outline-primary @(!Model.UnreadOnly ? "active" : "")">All</a>
+    <a asp-action="Alerts" asp-route-unreadOnly="true" class="btn btn-outline-primary @(Model.UnreadOnly ? "active" : "")">Unread</a>
+</div>
+
+@if (!Model.Notifications.Any())
+{
+    <partial name="Partials/_EmptyState" model='new EmptyStateViewModel("All Caught Up", "No notifications match the selected filter.")' />
+}
+else
+{
+    <div class="list-group shadow-sm">
+        @foreach (var n in Model.Notifications)
+        {
+            <div class="list-group-item d-flex justify-content-between align-items-start @(!n.Read ? "border-start border-4 border-primary bg-primary-subtle bg-opacity-10" : "")">
+                <div>
+                    <div class="fw-bold">@n.Title @if (!n.Read) { <span class="badge bg-primary ms-1">New</span> }</div>
+                    <p class="mb-1 small">@n.Message</p>
+                    <small class="text-muted">@n.Type &bull; @n.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</small>
+                </div>
+            </div>
+        }
+    </div>
+}

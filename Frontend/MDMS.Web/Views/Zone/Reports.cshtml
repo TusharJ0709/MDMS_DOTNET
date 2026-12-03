@@ -1,0 +1,34 @@
+@using System.Text.Json
+@using MDMS.Web.Views.Shared
+@model MDMS.Web.ViewModels.ZoneReportsViewModel
+@{ ViewData["Title"] = "Zone Reports & Analytics"; }
+
+<partial name="Partials/_PageHeader" model='new PageHeaderViewModel($"Reports & Analytics — {Model.ZoneName}", "Zone energy usage trend and summary")' />
+
+<form method="get" class="row g-2 align-items-end mb-4">
+    <div class="col-md-3">
+        <label class="form-label small">Meter</label>
+        <select name="meterId" class="form-select form-select-sm">
+            @foreach (var m in Model.Meters) { <option value="@m.Id" selected="@(m.Id == Model.SelectedMeterId)">@m.Id — @m.OwnerName</option> }
+        </select>
+    </div>
+    <div class="col-md-2"><label class="form-label small">From</label><input type="date" name="from" value="@Model.FromDate?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" /></div>
+    <div class="col-md-2"><label class="form-label small">To</label><input type="date" name="to" value="@Model.ToDate?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" /></div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-primary btn-sm">Generate Report</button>
+    </div>
+</form>
+
+@if (Model.Readings is not null && Model.Readings.DailyReadings.Any())
+{
+    <div class="card shadow-sm p-3 mb-4"><canvas id="zoneReportChart" height="90"></canvas></div>
+    @section Scripts {
+        <script>
+            const rData = @Html.Raw(JsonSerializer.Serialize(Model.Readings.DailyReadings.Take(15).Reverse()));
+            new Chart(document.getElementById('zoneReportChart'), {
+                type: 'line',
+                data: { labels: rData.map(x => x.Date), datasets: [{ label: 'Consumption (kWh)', data: rData.map(x => x.Difference), borderColor: '#0d6efd', tension: 0.3 }] }
+            });
+        </script>
+    }
+}

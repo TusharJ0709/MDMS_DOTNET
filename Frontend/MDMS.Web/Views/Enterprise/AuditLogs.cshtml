@@ -1,0 +1,16 @@
+@using MDMS.Web.Views.Shared
+@model MDMS.Web.ViewModels.EnterpriseAuditLogsViewModel
+@{ ViewData["Title"] = "Audit Logs"; }
+<partial name="Partials/_PageHeader" model='new PageHeaderViewModel("System Audit Logs", "Immutable trail of administrative actions")' />
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-3"><input name="user" value="@Model.UserFilter" class="form-control form-control-sm" placeholder="Filter by user..." /></div>
+    <div class="col-md-2"><select name="status" class="form-select form-select-sm"><option value="">All Statuses</option><option value="Success" selected="@(Model.StatusFilter == "Success")">Success</option><option value="Failed" selected="@(Model.StatusFilter == "Failed")">Failed</option></select></div>
+    <div class="col-md-2"><input type="date" name="date" value="@Model.DateFilter?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" /></div>
+    <div class="col-auto"><button type="submit" class="btn btn-primary btn-sm">Filter</button></div>
+</form>
+<div class="table-responsive bg-body rounded shadow-sm border">
+    <table class="table table-hover align-middle mb-0">
+        <thead class="table-light"><tr><th>Log ID</th><th>Timestamp</th><th>User</th><th>Action</th><th>Resource</th><th>Status</th></tr></thead>
+        <tbody>@foreach (var l in Model.Logs) { <tr><td class="font-monospace">@l.Id</td><td class="small">@l.Timestamp.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td><td>@l.UserName</td><td>@l.Action</td><td class="font-monospace">@l.Resource</td><td><partial name="Partials/_StatusBadge" model="l.Status" /></td></tr> }</tbody>
+    </table>
+</div>

@@ -1,0 +1,41 @@
+@using MDMS.Web.Views.Shared
+@model MDMS.Web.ViewModels.EnterpriseMetersViewModel
+@{ ViewData["Title"] = "Enterprise Meter Management"; }
+
+<partial name="Partials/_PageHeader" model='new PageHeaderViewModel("Enterprise Meter Management", "All smart meters across every zone")' />
+
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-3">
+        <select name="zoneId" class="form-select form-select-sm" onchange="this.form.submit()">
+            <option value="">All Zones</option>
+            @foreach (var z in Model.Zones) { <option value="@z.Id" selected="@(z.Id == Model.SelectedZoneId)">@z.Name</option> }
+        </select>
+    </div>
+    <div class="col-md-3">
+        <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+            <option value="">All Statuses</option>
+            <option value="Active" selected="@(Model.SelectedStatus == "Active")">Active</option>
+            <option value="Inactive" selected="@(Model.SelectedStatus == "Inactive")">Inactive</option>
+        </select>
+    </div>
+    <div class="col-md-4"><input name="q" value="@Model.Search" class="form-control form-control-sm" placeholder="Search meter or owner..." /></div>
+    <div class="col-auto"><button type="submit" class="btn btn-primary btn-sm">Filter</button></div>
+</form>
+
+<div class="table-responsive bg-body rounded shadow-sm border">
+    <table class="table table-hover align-middle mb-0">
+        <thead class="table-light"><tr><th>Meter ID</th><th>Zone</th><th>Owner</th><th>Last Reading</th><th>Status</th></tr></thead>
+        <tbody>
+            @foreach (var m in Model.Meters)
+            {
+                <tr>
+                    <td class="font-monospace">@m.Id</td>
+                    <td class="fw-semibold">@m.ZoneName</td>
+                    <td>@m.OwnerName</td>
+                    <td>@m.LastReading.ToString("N2") kWh</td>
+                    <td><partial name="Partials/_StatusBadge" model="m.Status" /></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

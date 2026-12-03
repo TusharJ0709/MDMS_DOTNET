@@ -1,0 +1,72 @@
+@using System.Text.Json
+@using MDMS.Web.Views.Shared
+@model MDMS.Web.ViewModels.ZoneDashboardViewModel
+@{ ViewData["Title"] = "Zone Dashboard"; }
+
+@if (!string.IsNullOrEmpty(Model.ErrorMessage))
+{
+    <partial name="Partials/_ErrorState" model='new ErrorStateViewModel(Model.ErrorMessage, Url.Action("Dashboard"))' />
+    return;
+}
+@if (Model.Data is null) { return; }
+@{ var z = Model.Data; }
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 pb-2 border-bottom">
+    <div>
+        <h2 class="h4 fw-bold mb-0">@z.ZoneName Zone Dashboard</h2>
+        <p class="text-muted small mb-0">Single-zone operational overview (Phase 1 preview)</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a asp-action="Meters" class="btn btn-primary btn-sm">Add Meter</a>
+        <a asp-action="Reports" class="btn btn-outline-primary btn-sm">Generate Report</a>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <partial name="Partials/_StatCard" model='new StatCardViewModel("Active Meters", $"{z.ActiveMeters} / {z.TotalMeters}", "Online smart meters in zone", Url.Action("Meters"), "Manage meters")' />
+    </div>
+    <div class="col-md-4">
+        <partial name="Partials/_StatCard" model='new StatCardViewModel("Average Usage (This Month)", $"{z.CurrentMonthAverageUsage:N1} kWh", $"Overall zone avg: {z.OverallAverageUsage:N1} kWh")' />
+    </div>
+    <div class="col-md-4">
+        <partial name="Partials/_StatCard" model='new StatCardViewModel("Pending Alerts", z.PendingAlertsCount.ToString(), "Unresolved zone alerts", Url.Action("Alerts"), "Review alerts")' />
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+        <span class="fw-bold">Zone Consumption Trend (kWh)</span>
+        <div class="btn-group btn-group-sm">
+            <button type="button" class="btn btn-outline-primary active" onclick="switchZoneChart('week', this)">Week</button>
+            <button type="button" class="btn btn-outline-primary" onclick="switchZoneChart('month', this)">Month</button>
+        </div>
+    </div>
+    <div class="card-body">
+        <canvas id="zoneDashChart" height="100"></canvas>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const zData = {
+            week: @Html.Raw(JsonSerializer.Serialize(z.WeekSeries)),
+            month: @Html.Raw(JsonSerializer.Serialize(z.MonthSeries))
+        };
+        const zChart = new Chart(document.getElementById('zoneDashChart'), {
+            type: 'bar',
+            data: {
+                labels: zData.week.map(x => x.Period),
+                datasets: [{ label: 'Consumption (kWh)', data: zData.week.map(x => x.Value), backgroundColor: '#0d6efd' }]
+            }
+        });
+        function switchZoneChart(range, btn) {
+            document.querySelectorAll('.btn-group .btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            const rows = zData[range] || [];
+            zChart.data.labels = rows.map(x => x.Period);
+            zChart.data.datasets[0].data = rows.map(x => x.Value);
+            zChart.update();
+        }
+    </script>
+}

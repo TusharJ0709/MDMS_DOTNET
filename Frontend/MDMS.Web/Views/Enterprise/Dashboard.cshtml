@@ -1,0 +1,62 @@
+@using System.Text.Json
+@using MDMS.Web.Views.Shared
+@model MDMS.Web.ViewModels.EnterpriseDashboardViewModel
+@{ ViewData["Title"] = "Enterprise Dashboard"; }
+
+@if (!string.IsNullOrEmpty(Model.ErrorMessage))
+{
+    <partial name="Partials/_ErrorState" model='new ErrorStateViewModel(Model.ErrorMessage, Url.Action("Dashboard"))' />
+    return;
+}
+@if (Model.Data is null) { return; }
+@{ var e = Model.Data; }
+
+<partial name="Partials/_PageHeader" model='new PageHeaderViewModel("Enterprise Organisation Dashboard", "Cross-zone infrastructure, consumption and critical alerts")' />
+
+<div class="row g-3 mb-4">
+    <div class="col-md-4"><partial name="Partials/_StatCard" model='new StatCardViewModel("Total Zones", e.TotalZones.ToString(), "Operational service regions", Url.Action("Zones"), "Manage zones")' /></div>
+    <div class="col-md-4"><partial name="Partials/_StatCard" model='new StatCardViewModel("Total Smart Meters", e.TotalMeters.ToString(), "Across all zones", Url.Action("Meters"), "View all meters")' /></div>
+    <div class="col-md-4"><partial name="Partials/_StatCard" model='new StatCardViewModel("Critical Alerts", e.CriticalAlertsCount.ToString(), "Organisation-wide critical events", Url.Action("Alerts"), "Inspect alerts")' /></div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-transparent fw-bold">Average Consumption per Zone (kWh)</div>
+            <div class="card-body"><canvas id="entZoneBarChart" height="125"></canvas></div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+                <span class="fw-bold">Recent Critical Alerts</span>
+                <a asp-action="Alerts" class="small text-decoration-none">View All &rarr;</a>
+            </div>
+            <div class="list-group list-group-flush">
+                @foreach (var a in e.RecentCriticalAlerts)
+                {
+                    <div class="list-group-item">
+                        <div class="d-flex justify-content-between">
+                            <strong class="small">@a.Title</strong>
+                            <partial name="Partials/_StatusBadge" model="a.Severity" />
+                        </div>
+                        <small class="text-muted">@a.ZoneName &bull; Meter @a.MeterId</small>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const zoneAvg = @Html.Raw(JsonSerializer.Serialize(e.AverageConsumptionPerZone));
+        new Chart(document.getElementById('entZoneBarChart'), {
+            type: 'bar',
+            data: {
+                labels: zoneAvg.map(z => z.Period),
+                datasets: [{ label: 'Avg Consumption (kWh)', data: zoneAvg.map(z => z.Value), backgroundColor: ['#0d6efd', '#198754', '#6610f2', '#fd7e14'] }]
+            }
+        });
+    </script>
+}

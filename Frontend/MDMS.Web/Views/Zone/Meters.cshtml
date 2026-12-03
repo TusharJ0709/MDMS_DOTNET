@@ -1,0 +1,76 @@
+@using MDMS.Web.Views.Shared
+@model MDMS.Web.ViewModels.ZoneMetersViewModel
+@{ ViewData["Title"] = "Meter Management"; }
+
+<div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+    <div>
+        <h2 class="h4 fw-bold mb-0">Meter Management — @Model.ZoneName</h2>
+        <p class="text-muted small mb-0">Smart meters assigned to your zone</p>
+    </div>
+    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addMeterModal">+ Add Meter</button>
+</div>
+
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-4">
+        <input name="q" value="@Model.Search" class="form-control form-control-sm" placeholder="Search meter ID or owner..." />
+    </div>
+    <div class="col-md-3">
+        <select name="status" class="form-select form-select-sm">
+            <option value="">All Statuses</option>
+            <option value="Active" selected="@(Model.SelectedStatus == "Active")">Active</option>
+            <option value="Inactive" selected="@(Model.SelectedStatus == "Inactive")">Inactive</option>
+        </select>
+    </div>
+    <div class="col-auto"><button type="submit" class="btn btn-outline-primary btn-sm">Filter</button></div>
+</form>
+
+<div class="table-responsive bg-body rounded shadow-sm border">
+    <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+            <tr>
+                <th>Meter ID</th>
+                <th>Owner</th>
+                <th>Status</th>
+                <th>Last Reading (kWh)</th>
+                <th class="text-end">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var m in Model.Meters)
+            {
+                <tr>
+                    <td class="font-monospace">@m.Id</td>
+                    <td>@m.OwnerName</td>
+                    <td><partial name="Partials/_StatusBadge" model="m.Status" /></td>
+                    <td>@m.LastReading.ToString("N2")</td>
+                    <td class="text-end">
+                        <a asp-action="MeterDetails" asp-route-id="@m.Id" class="btn btn-sm btn-outline-primary">View Details</a>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#mdmsConfirmModal">Edit</button>
+                        <button type="button" class="btn btn-sm btn-outline-warning" data-bs-toggle="modal" data-bs-target="#mdmsConfirmModal">
+                            @(m.Status == "Active" ? "Deactivate" : "Activate")
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<!-- Add Meter Validated Preview Modal -->
+<div class="modal fade" id="addMeterModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form class="modal-content" onsubmit="event.preventDefault(); alert('Validated locally (Phase 1 preview — no record saved).');">
+            <div class="modal-header"><h5 class="modal-title">Add Smart Meter (Preview)</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="mb-2"><label class="form-label">Serial / Meter ID *</label><input class="form-control" required placeholder="MTR-2026-999" /></div>
+                <div class="mb-2"><label class="form-label">Customer Email *</label><input type="email" class="form-control" required placeholder="customer@example.com" /></div>
+                <div class="mb-2"><label class="form-label">Tariff Category *</label><select class="form-select"><option>Domestic LT-1</option><option>Commercial LT-3</option></select></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                <button type="submit" class="btn btn-primary btn-sm">Validate Form</button>
+            </div>
+        </form>
+    </div>
+</div>
+<partial name="Partials/_ConfirmDialog" />

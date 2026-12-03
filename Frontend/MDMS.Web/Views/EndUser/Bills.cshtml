@@ -1,0 +1,64 @@
+@using MDMS.Web.Views.Shared
+@model MDMS.Web.ViewModels.EndUserBillsViewModel
+@{ ViewData["Title"] = "Bills & Payments"; }
+
+<partial name="Partials/_PageHeader" model='new PageHeaderViewModel("Bills & Payments", "Complete billing history since joining, latest first")' />
+
+@if (!string.IsNullOrEmpty(Model.ErrorMessage))
+{
+    <partial name="Partials/_ErrorState" model='new ErrorStateViewModel(Model.ErrorMessage, Url.Action("Bills"))' />
+    return;
+}
+
+<form method="get" class="row g-2 mb-3">
+    <div class="col-auto">
+        <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+            <option value="">All Statuses</option>
+            <option value="Paid" selected="@(Model.SelectedStatus == "Paid")">Paid</option>
+            <option value="Pending" selected="@(Model.SelectedStatus == "Pending")">Pending</option>
+            <option value="Overdue" selected="@(Model.SelectedStatus == "Overdue")">Overdue</option>
+        </select>
+    </div>
+</form>
+
+@if (!Model.Bills.Any())
+{
+    <partial name="Partials/_EmptyState" model='new EmptyStateViewModel("No Bills Found", "No billing records match the selected status filter.")' />
+}
+else
+{
+    <div class="table-responsive bg-body rounded shadow-sm border">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Month</th>
+                    <th>Meter ID</th>
+                    <th>Amount</th>
+                    <th>Due Date</th>
+                    <th>Status</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var b in Model.Bills)
+                {
+                    <tr>
+                        <td class="fw-semibold">@b.Month</td>
+                        <td class="font-monospace">@b.MeterId</td>
+                        <td>₹@b.Amount.ToString("N2")</td>
+                        <td>@b.DueDate.ToString("dd MMM yyyy")</td>
+                        <td><partial name="Partials/_StatusBadge" model="b.Status" /></td>
+                        <td class="text-end">
+                            <a asp-action="BillDetails" asp-route-id="@b.Id" class="btn btn-sm btn-outline-primary">View</a>
+                            @if (!b.Status.Equals("Paid", StringComparison.OrdinalIgnoreCase))
+                            {
+                                <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#mdmsConfirmModal">Pay</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <partial name="Partials/_ConfirmDialog" />
+}

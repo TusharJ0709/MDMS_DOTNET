@@ -1,0 +1,41 @@
+@using MDMS.Web.Views.Shared
+@model MDMS.Web.ViewModels.ZoneAlertsViewModel
+@{ ViewData["Title"] = "Zone Alerts"; }
+
+<partial name="Partials/_PageHeader" model='new PageHeaderViewModel($"Alerts — {Model.ZoneName}", "Operational threshold and meter alerts")' />
+
+<form method="get" class="row g-2 mb-3">
+    <div class="col-auto">
+        <select name="severity" class="form-select form-select-sm" onchange="this.form.submit()">
+            <option value="">All Severities</option>
+            <option value="Critical" selected="@(Model.SelectedSeverity == "Critical")">Critical</option>
+            <option value="Warning" selected="@(Model.SelectedSeverity == "Warning")">Warning</option>
+        </select>
+    </div>
+    <div class="col-auto">
+        <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+            <option value="">All Statuses</option>
+            <option value="Open" selected="@(Model.SelectedStatus == "Open")">Open</option>
+            <option value="Resolved" selected="@(Model.SelectedStatus == "Resolved")">Resolved</option>
+        </select>
+    </div>
+</form>
+
+<div class="table-responsive bg-body rounded shadow-sm border">
+    <table class="table table-hover align-middle mb-0">
+        <thead class="table-light"><tr><th>Alert ID</th><th>Meter</th><th>Title</th><th>Severity</th><th>Status</th><th>Created</th></tr></thead>
+        <tbody>
+            @foreach (var a in Model.Alerts)
+            {
+                <tr>
+                    <td class="font-monospace">@a.Id</td>
+                    <td class="font-monospace">@a.MeterId</td>
+                    <td>@a.Title</td>
+                    <td><partial name="Partials/_StatusBadge" model="a.Severity" /></td>
+                    <td><partial name="Partials/_StatusBadge" model="a.Status" /></td>
+                    <td class="small text-muted">@a.CreatedAt.ToLocalTime().ToString("dd MMM, HH:mm")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
