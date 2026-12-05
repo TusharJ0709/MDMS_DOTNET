@@ -20,3 +20,9 @@ public sealed record EmptyStateViewModel(
 public sealed record ErrorStateViewModel(
     string Message,
     string? RetryUrl = null);
+
+public sealed record PaginationViewModel(
+    int Page,
+    int PageSize,
+    int TotalCount,
+    int TotalPages);

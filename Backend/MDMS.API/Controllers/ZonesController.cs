@@ -1,37 +1,87 @@
 using MDMS.Application.DTOs;
 using MDMS.Application.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MDMS.API.Controllers;
 
 [ApiController]
-[Route("api/[controller]")]
-public sealed class ZonesController(IZoneReadService zoneReadService) : ControllerBase
+[Route("api/zones")]
+[Authorize(Policy = "ZoneOrEnterprise")]
+public sealed class ZonesController(
+    IZoneReadService zoneReadService,
+    IZoneCommandService zoneCommands,
+    ICurrentUserContext currentUser,
+    IZoneScopeResolver zoneScope) : ControllerBase
 {
     [HttpGet]
-    [ProducesResponseType(typeof(IReadOnlyList<ZoneDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IReadOnlyList<ZoneDto>>> GetAll(CancellationToken cancellationToken)
+    public async Task<IActionResult> GetAll(CancellationToken ct)
     {
-        var zones = await zoneReadService.GetAllAsync(cancellationToken);
+        var zones = await zoneReadService.GetZonesAsync(ct);
+        if (currentUser.IsZoneAdmin)
+        {
+            var adminZoneId = await zoneScope.ResolveZoneAdminZoneIdAsync(ct);
+            zones = zones.Where(z => string.Equals(z.Id, adminZoneId, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
         return Ok(zones);
     }
 
-    [HttpGet("{id}")]
-    [ProducesResponseType(typeof(ZoneDto), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<ZoneDto>> GetById(string id, CancellationToken cancellationToken)
+    [HttpGet("paged")]
+    public async Task<ActionResult<PagedResultDto<ZoneDto>>> GetPaged(
+        [FromQuery] string? q,
+        [FromQuery] string? status,
+        [FromQuery] string? sortBy,
+        [FromQuery] string? sortDir,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
+        CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(id))
-            return BadRequest("Zone ID is required.");
+        var scopedZone = currentUser.IsZoneAdmin ? await zoneScope.ResolveZoneAdminZoneIdAsync(ct) : null;
+        return Ok(await zoneReadService.GetZonesPagedAsync(q, status, scopedZone, sortBy, sortDir, page, pageSize, ct));
+    }
 
-        var zone = await zoneReadService.GetByIdAsync(id.Trim(), cancellationToken);
-        if (zone is null)
-            return NotFound(new ProblemDetails
-            {
-                Title = "Zone not found",
-                Detail = $"No zone exists with ID '{id}'."
-            });
+    [HttpGet("map-summary")]
+    public async Task<ActionResult<IReadOnlyList<ZoneMapMarkerDto>>> GetMapSummary(CancellationToken ct)
+    {
+        var scopedZone = currentUser.IsZoneAdmin ? await zoneScope.ResolveZoneAdminZoneIdAsync(ct) : null;
+        return Ok(await zoneReadService.GetZoneMapSummariesAsync(scopedZone, ct));
+    }
 
-        return Ok(zone);
+    [HttpGet("{zoneId}")]
+    public async Task<IActionResult> GetById(string zoneId, CancellationToken ct)
+    {
+        if (currentUser.IsZoneAdmin)
+        {
+            var adminZoneId = await zoneScope.ResolveZoneAdminZoneIdAsync(ct);
+            if (!string.Equals(zoneId, adminZoneId, StringComparison.OrdinalIgnoreCase))
+                return Forbid();
+        }
+
+        var zone = await zoneReadService.GetZoneByIdAsync(zoneId, ct);
+        return zone is null ? NotFound() : Ok(zone);
+    }
+
+    [HttpPost]
+    [Authorize(Policy = "EnterpriseOnly")]
+    public async Task<IActionResult> Create([FromBody] CreateZoneRequestDto request, CancellationToken ct)
+    {
+        var result = await zoneCommands.CreateZoneAsync(request, ct);
+        return result.Succeeded ? Ok(result) : BadRequest(new { error = result.Error });
+    }
+
+    [HttpPut("{zoneId}")]
+    [Authorize(Policy = "EnterpriseOnly")]
+    public async Task<IActionResult> Update(string zoneId, [FromBody] UpdateZoneRequestDto request, CancellationToken ct)
+    {
+        var result = await zoneCommands.UpdateZoneAsync(zoneId, request, ct);
+        return result.Succeeded ? Ok(result) : BadRequest(new { error = result.Error });
+    }
+
+    [HttpPatch("{zoneId}/toggle-status")]
+    [Authorize(Policy = "EnterpriseOnly")]
+    public async Task<IActionResult> ToggleStatus(string zoneId, CancellationToken ct)
+    {
+        var result = await zoneCommands.ToggleZoneStatusAsync(zoneId, ct);
+        return result.Succeeded ? Ok(result) : BadRequest(new { error = result.Error });
     }
 }

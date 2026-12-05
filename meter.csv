@@ -1,0 +1,4 @@
+MeterId,OwnerEmail,Address,TariffCategory,InitialReading
+MTR-2026-101,aarav.nair@mdms.local,12 MG Road Mangalore,Domestic LT-1,125.50
+MTR-2026-102,meera.rao@mdms.local,45 Hampankatta Cross Mangalore,Commercial LT-3,340.00
+MTR-2026-103,karthik.shetty@mdms.local,88 Bejai Main Road Mangalore,Domestic LT-1,0.00

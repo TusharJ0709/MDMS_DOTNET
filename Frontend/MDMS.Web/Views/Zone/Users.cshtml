@@ -1,12 +1,107 @@
 @using MDMS.Web.Views.Shared
 @model MDMS.Web.ViewModels.ZoneUsersViewModel
-@{ ViewData["Title"] = "User Management"; }
+@{
+    ViewData["Title"] = "Customer Management";
+    string SortUrl(string col)
+    {
+        var nextDir = string.Equals(Model.SortBy, col, StringComparison.OrdinalIgnoreCase) &&
+                      string.Equals(Model.SortDir, "asc", StringComparison.OrdinalIgnoreCase)
+            ? "desc" : "asc";
+        return Url.Action("Users", new { q = Model.Search, status = Model.SelectedStatus, sortBy = col, sortDir = nextDir, page = 1 }) ?? "#";
+    }
+}
 
-<partial name="Partials/_PageHeader" model='new PageHeaderViewModel($"Customer Management — {Model.ZoneName}", "Consumers registered in your zone")' />
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
+    <div>
+        <h2 class="h4 fw-bold mb-0">Customer Management — @Model.ZoneName</h2>
+        <p class="text-muted small mb-0">Consumers registered in your zone</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a asp-action="ExportCustomersCsv" asp-route-status="@Model.SelectedStatus" asp-route-q="@Model.Search" class="btn btn-outline-secondary btn-sm">Export CSV</a>
+        <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#importCustomersModal">Import CSV</button>
+        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addCustomerModal">+ Register Customer</button>
+    </div>
+</div>
+
+@if (TempData["Success"] is string okMsg)
+{
+    <div class="alert alert-success alert-dismissible fade show">@okMsg<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+}
+@if (TempData["Error"] is string errMsg)
+{
+    <div class="alert alert-danger alert-dismissible fade show">@errMsg<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+}
+
+@if (!string.IsNullOrEmpty(Model.ErrorMessage))
+{
+    <partial name="Partials/_ErrorState" model='new ErrorStateViewModel(Model.ErrorMessage, Url.Action("Users"))' />
+    return;
+}
+
+@if (Model.ImportPreview is not null)
+{
+    var p = Model.ImportPreview;
+    <div class="card border-info shadow-sm mb-4">
+        <div class="card-header bg-info-subtle d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <strong>Customer CSV Preview: @p.ValidCount valid, @p.InvalidCount invalid of @p.TotalRows row(s)</strong>
+            <div class="d-flex gap-2">
+                @if (!string.IsNullOrEmpty(p.ErrorReportCsv))
+                {
+                    <form asp-action="DownloadCsvErrorReport" method="post" class="d-inline">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="errorCsv" value="@p.ErrorReportCsv" />
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Download Error CSV</button>
+                    </form>
+                }
+                @if (p.InvalidCount == 0 && p.ValidCount > 0)
+                {
+                    <form asp-action="CommitCustomersCsv" method="post" class="d-inline">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="importValidOnly" value="false" />
+                        <button type="submit" class="btn btn-sm btn-success" onclick="return confirm('Commit @p.ValidCount customer(s)?');">Confirm Import (@p.ValidCount)</button>
+                    </form>
+                }
+                else if (p.ValidCount > 0)
+                {
+                    <form asp-action="CommitCustomersCsv" method="post" class="d-inline">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="importValidOnly" value="true" />
+                        <button type="submit" class="btn btn-sm btn-warning" onclick="return confirm('Import only @p.ValidCount valid customer(s)?');">Import Valid Rows Only (@p.ValidCount)</button>
+                    </form>
+                }
+            </div>
+        </div>
+        <div class="table-responsive" style="max-height: 260px;">
+            <table class="table table-sm mb-0">
+                <thead class="bg-body-secondary"><tr><th>Row</th><th>Name</th><th>Email</th><th>Status</th><th>Validation</th></tr></thead>
+                <tbody>
+                    @foreach (var r in p.Rows)
+                    {
+                        <tr class="@(r.IsValid ? "" : "table-danger")">
+                            <td>@r.RowNumber</td>
+                            <td>@(r.Fields.TryGetValue("Name", out var nm) ? nm : "")</td>
+                            <td>@(r.Fields.TryGetValue("Email", out var em) ? em : "")</td>
+                            <td>@(r.IsValid ? "Valid" : "Error")</td>
+                            <td class="small text-danger">@r.Error</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
 
 <form method="get" class="row g-2 mb-3">
-    <div class="col-md-4"><input name="q" value="@Model.Search" class="form-control form-control-sm" placeholder="Search customer name or email..." /></div>
-    <div class="col-auto"><button type="submit" class="btn btn-outline-primary btn-sm">Search</button></div>
+    <div class="col-md-4"><input name="q" value="@Model.Search" class="form-control form-control-sm" placeholder="Search customer name, email or ID..." /></div>
+    <div class="col-md-2">
+        <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+            <option value="">All Statuses</option>
+            <option value="Active" selected="@(Model.SelectedStatus == "Active")">Active</option>
+            <option value="Inactive" selected="@(Model.SelectedStatus == "Inactive")">Inactive</option>
+        </select>
+    </div>
+    <div class="col-auto"><button type="submit" class="btn btn-outline-primary btn-sm">Filter</button></div>
+    <div class="col-auto"><a asp-action="Users" class="btn btn-outline-secondary btn-sm">Reset</a></div>
 </form>
 
 @if (Model.SelectedCustomer is not null)
@@ -32,22 +127,157 @@
     </div>
 }
 
-<div class="table-responsive bg-body rounded shadow-sm border">
-    <table class="table table-hover align-middle mb-0">
-        <thead class="table-light"><tr><th>Customer ID</th><th>Name</th><th>Email</th><th>Phone</th><th>Meters</th><th>Status</th><th class="text-end">Action</th></tr></thead>
-        <tbody>
-            @foreach (var c in Model.Customers)
-            {
+<form asp-action="BulkDeactivateCustomers" method="post">
+    @Html.AntiForgeryToken()
+    <div class="mb-2">
+        <button type="submit" class="btn btn-sm btn-outline-warning" onclick="return confirm('Deactivate all selected customers?');">Bulk Deactivate Selected</button>
+    </div>
+    <div class="table-responsive bg-body rounded shadow-sm border">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="bg-body-secondary">
                 <tr>
-                    <td class="font-monospace">@c.Id</td>
-                    <td class="fw-semibold">@c.Name</td>
-                    <td>@c.Email</td>
-                    <td>@c.Phone</td>
-                    <td>@c.MeterCount</td>
-                    <td><partial name="Partials/_StatusBadge" model="c.Status" /></td>
-                    <td class="text-end"><a asp-action="Users" asp-route-customerId="@c.Id" class="btn btn-sm btn-outline-primary">View</a></td>
+                    <th style="width: 36px;"><input type="checkbox" id="selectAllZoneCusts" class="form-check-input" /></th>
+                    <th>Customer ID</th>
+                    <th><a class="text-decoration-none text-body" href="@SortUrl("name")">Name &#8693;</a></th>
+                    <th><a class="text-decoration-none text-body" href="@SortUrl("email")">Email &#8693;</a></th>
+                    <th>Phone</th>
+                    <th><a class="text-decoration-none text-body" href="@SortUrl("metercount")">Meters &#8693;</a></th>
+                    <th><a class="text-decoration-none text-body" href="@SortUrl("status")">Status &#8693;</a></th>
+                    <th class="text-end">Actions</th>
                 </tr>
-            }
-        </tbody>
-    </table>
+            </thead>
+            <tbody>
+                @foreach (var c in Model.Customers)
+                {
+                    var isActive = c.Status.Equals("Active", StringComparison.OrdinalIgnoreCase);
+                    <tr>
+                        <td><input type="checkbox" name="selectedIds" value="@c.Id" class="form-check-input cust-chk" /></td>
+                        <td class="font-monospace">@c.Id</td>
+                        <td class="fw-semibold">@c.Name</td>
+                        <td>@c.Email</td>
+                        <td>@c.Phone</td>
+                        <td>@c.MeterCount</td>
+                        <td><partial name="Partials/_StatusBadge" model="c.Status" /></td>
+                        <td class="text-end">
+                            <a asp-action="Users" asp-route-customerId="@c.Id" class="btn btn-sm btn-outline-primary">View</a>
+                            <button type="button" class="btn btn-sm btn-outline-secondary"
+                                    data-bs-toggle="modal" data-bs-target="#editCustomerModal"
+                                    data-user-id="@c.Id"
+                                    data-user-name="@c.Name"
+                                    data-user-email="@c.Email"
+                                    data-user-phone="@c.Phone"
+                                    data-user-status="@c.Status">
+                                Edit
+                            </button>
+                            <button type="button"
+                                    class="btn btn-sm @(isActive ? "btn-outline-warning" : "btn-outline-success")"
+                                    onclick="submitToggleCustomer('@c.Id', '@c.Name', '@(isActive ? "Deactivate" : "Activate")');">
+                                @(isActive ? "Deactivate" : "Activate")
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</form>
+
+<form id="singleToggleCustForm" asp-action="ToggleCustomerStatus" method="post" class="d-none">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="userId" id="singleToggleCustId" />
+</form>
+
+<partial name="Partials/_Pagination" model='new PaginationViewModel(Model.Page, Model.PageSize, Model.TotalCount, Model.TotalPages)' />
+
+<!-- Register Customer Modal -->
+<div class="modal fade" id="addCustomerModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form asp-action="CreateCustomer" method="post" class="modal-content">
+            @Html.AntiForgeryToken()
+            <div class="modal-header"><h5 class="modal-title">Register Zone Consumer</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="mb-2"><label class="form-label">Full Name <span class="text-danger">*</span></label><input name="name" class="form-control" required /></div>
+                <div class="mb-2"><label class="form-label">Email <span class="text-danger">*</span></label><input name="email" type="email" class="form-control" required /></div>
+                <div class="mb-2"><label class="form-label">Phone</label><input name="phone" class="form-control" placeholder="+91 9876543210" /></div>
+                <div class="mb-2">
+                    <label class="form-label">Initial Password (leave blank to send secure setup link)</label>
+                    <input name="initialPassword" type="password" class="form-control" placeholder="Optional — blank sends setup link via email" />
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm">Create Account</button>
+            </div>
+        </form>
+    </div>
 </div>
+
+<!-- Edit Customer Modal -->
+<div class="modal fade" id="editCustomerModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form asp-action="UpdateCustomer" method="post" class="modal-content">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="userId" id="editUserId" />
+            <input type="hidden" name="email" id="editUserEmail" />
+            <div class="modal-header"><h5 class="modal-title">Edit Consumer</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="mb-2"><label class="form-label">Full Name <span class="text-danger">*</span></label><input name="name" id="editUserName" class="form-control" required /></div>
+                <div class="mb-2"><label class="form-label">Phone</label><input name="phone" id="editUserPhone" class="form-control" /></div>
+                <div class="mb-2"><label class="form-label">Status</label>
+                    <select name="status" id="editUserStatus" class="form-select">
+                        <option value="Active">Active</option>
+                        <option value="Inactive">Inactive</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- CSV Import Modal -->
+<div class="modal fade" id="importCustomersModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form asp-action="PreviewCustomersCsv" method="post" enctype="multipart/form-data" class="modal-content">
+            @Html.AntiForgeryToken()
+            <div class="modal-header"><h5 class="modal-title">Import Zone Customers (CSV)</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <p class="small text-muted mb-2">
+                    Required CSV columns: <code>Name,Email</code>. Optional: <code>Phone</code>. All customers are scoped to @Model.ZoneName.
+                </p>
+                <input type="file" name="csvFile" accept=".csv,text/csv" class="form-control" required />
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm">Upload &amp; Preview</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        document.getElementById('selectAllZoneCusts')?.addEventListener('change', function () {
+            document.querySelectorAll('.cust-chk').forEach(c => c.checked = this.checked);
+        });
+        function submitToggleCustomer(id, name, verb) {
+            if (!confirm(verb + ' ' + name + '?')) return;
+            document.getElementById('singleToggleCustId').value = id;
+            document.getElementById('singleToggleCustForm').submit();
+        }
+        const editCustModal = document.getElementById('editCustomerModal');
+        if (editCustModal) {
+            editCustModal.addEventListener('show.bs.modal', e => {
+                const b = e.relatedTarget;
+                document.getElementById('editUserId').value = b.getAttribute('data-user-id') || '';
+                document.getElementById('editUserName').value = b.getAttribute('data-user-name') || '';
+                document.getElementById('editUserEmail').value = b.getAttribute('data-user-email') || '';
+                document.getElementById('editUserPhone').value = b.getAttribute('data-user-phone') || '';
+                document.getElementById('editUserStatus').value = b.getAttribute('data-user-status') || 'Active';
+            });
+        }
+    </script>
+}

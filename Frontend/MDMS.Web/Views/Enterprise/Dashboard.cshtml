@@ -11,12 +11,23 @@
 @if (Model.Data is null) { return; }
 @{ var e = Model.Data; }
 
-<partial name="Partials/_PageHeader" model='new PageHeaderViewModel("Enterprise Organisation Dashboard", "Cross-zone infrastructure, consumption and critical alerts")' />
+<partial name="Partials/_PageHeader" model='new PageHeaderViewModel("Enterprise Organisation Dashboard", "Cross-zone infrastructure, geographical zone map, consumption and critical alerts")' />
 
 <div class="row g-3 mb-4">
     <div class="col-md-4"><partial name="Partials/_StatCard" model='new StatCardViewModel("Total Zones", e.TotalZones.ToString(), "Operational service regions", Url.Action("Zones"), "Manage zones")' /></div>
     <div class="col-md-4"><partial name="Partials/_StatCard" model='new StatCardViewModel("Total Smart Meters", e.TotalMeters.ToString(), "Across all zones", Url.Action("Meters"), "View all meters")' /></div>
     <div class="col-md-4"><partial name="Partials/_StatCard" model='new StatCardViewModel("Critical Alerts", e.CriticalAlertsCount.ToString(), "Organisation-wide critical events", Url.Action("Alerts"), "Inspect alerts")' /></div>
+</div>
+
+<!-- Enterprise Geographical Zone Map -->
+<div class="card shadow-sm mb-4">
+    <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+        <span class="fw-bold">Enterprise Service Zones Map</span>
+        <button id="refreshMapBtn" type="button" class="btn btn-sm btn-outline-primary">Refresh Live Markers</button>
+    </div>
+    <div class="card-body p-0">
+        <div id="enterpriseZoneMap" style="height: 360px; width: 100%;"></div>
+    </div>
 </div>
 
 <div class="row g-4">
@@ -49,6 +60,8 @@
 </div>
 
 @section Scripts {
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
     <script>
         const zoneAvg = @Html.Raw(JsonSerializer.Serialize(e.AverageConsumptionPerZone));
         new Chart(document.getElementById('entZoneBarChart'), {
@@ -57,6 +70,84 @@
                 labels: zoneAvg.map(z => z.Period),
                 datasets: [{ label: 'Avg Consumption (kWh)', data: zoneAvg.map(z => z.Value), backgroundColor: ['#0d6efd', '#198754', '#6610f2', '#fd7e14'] }]
             }
+        });
+
+        const initialMarkers = @Html.Raw(JsonSerializer.Serialize(Model.MapMarkers));
+        const googleApiKey = @Html.Raw(JsonSerializer.Serialize(Model.GoogleMapsApiKey ?? string.Empty));
+
+        function markerHtml(m) {
+            return '<div style="min-width:190px">' +
+                '<strong>' + m.Name + '</strong> (' + m.Status + ')<br/>' +
+                '<small class="text-muted">' + m.Location + '</small><hr class="my-1"/>' +
+                '<div>Customers: <strong>' + m.CustomerCount + '</strong></div>' +
+                '<div>Smart Meters: <strong>' + m.MeterCount + '</strong></div>' +
+                '<div>Monthly Usage: <strong>' + Number(m.MonthlyConsumptionKwh).toLocaleString() + ' kWh</strong></div>' +
+                '<div>Critical Alerts: <strong class="text-danger">' + m.CriticalAlertCount + '</strong></div>' +
+                '</div>';
+        }
+
+        let leafletMap = null;
+        let leafletLayer = null;
+
+        function renderLeaflet(markers) {
+            const container = document.getElementById('enterpriseZoneMap');
+            if (!container || typeof L === 'undefined') {
+                if (container) container.innerHTML = '<div class="p-4 text-muted">Map library could not load offline.</div>';
+                return;
+            }
+            if (!leafletMap) {
+                const center = markers.length > 0 ? [markers[0].Latitude, markers[0].Longitude] : [13.0, 74.8];
+                leafletMap = L.map('enterpriseZoneMap').setView(center, 10);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '&copy; OpenStreetMap contributors'
+                }).addTo(leafletMap);
+                leafletLayer = L.layerGroup().addTo(leafletMap);
+            }
+            leafletLayer.clearLayers();
+            const bounds = [];
+            markers.forEach(m => {
+                const latLng = [m.Latitude, m.Longitude];
+                bounds.push(latLng);
+                L.marker(latLng).bindPopup(markerHtml(m)).addTo(leafletLayer);
+            });
+            if (bounds.length > 1) leafletMap.fitBounds(bounds, { padding: [30, 30] });
+        }
+
+        function initGoogleMap(markers) {
+            const center = markers.length > 0 ? { lat: markers[0].Latitude, lng: markers[0].Longitude } : { lat: 13.0, lng: 74.8 };
+            const map = new google.maps.Map(document.getElementById('enterpriseZoneMap'), { zoom: 10, center });
+            const infoWindow = new google.maps.InfoWindow();
+            markers.forEach(m => {
+                const marker = new google.maps.Marker({ position: { lat: m.Latitude, lng: m.Longitude }, map, title: m.Name });
+                marker.addListener('click', () => {
+                    infoWindow.setContent(markerHtml(m));
+                    infoWindow.open(map, marker);
+                });
+            });
+        }
+
+        function loadMap(markers) {
+            if (googleApiKey && window.google && window.google.maps) {
+                initGoogleMap(markers);
+            } else {
+                renderLeaflet(markers);
+            }
+        }
+
+        if (googleApiKey) {
+            const script = document.createElement('script');
+            script.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(googleApiKey);
+            script.onload = () => loadMap(initialMarkers);
+            script.onerror = () => renderLeaflet(initialMarkers);
+            document.head.appendChild(script);
+        } else {
+            loadMap(initialMarkers);
+        }
+
+        document.getElementById('refreshMapBtn')?.addEventListener('click', () => {
+            fetch('/Enterprise/ZoneMapData')
+                .then(r => r.ok ? r.json() : null)
+                .then(data => { if (data) loadMap(data); });
         });
     </script>
 }

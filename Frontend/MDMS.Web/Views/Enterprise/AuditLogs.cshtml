@@ -1,16 +1,70 @@
 @using MDMS.Web.Views.Shared
 @model MDMS.Web.ViewModels.EnterpriseAuditLogsViewModel
-@{ ViewData["Title"] = "Audit Logs"; }
-<partial name="Partials/_PageHeader" model='new PageHeaderViewModel("System Audit Logs", "Immutable trail of administrative actions")' />
+@{
+    ViewData["Title"] = "Audit Logs";
+    string SortUrl(string col)
+    {
+        var nextDir = string.Equals(Model.SortBy, col, StringComparison.OrdinalIgnoreCase) &&
+                      !string.Equals(Model.SortDir, "asc", StringComparison.OrdinalIgnoreCase)
+            ? "asc" : "desc";
+        return Url.Action("AuditLogs", new { user = Model.UserFilter, actionFilter = Model.ActionFilter, resource = Model.ResourceFilter, status = Model.StatusFilter, from = Model.FromFilter?.ToString("yyyy-MM-dd"), to = Model.ToFilter?.ToString("yyyy-MM-dd"), sortBy = col, sortDir = nextDir, page = 1 }) ?? "#";
+    }
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
+    <div>
+        <h2 class="h4 fw-bold mb-0">System Audit Logs</h2>
+        <p class="text-muted small mb-0">Immutable trail of administrative actions and authentication events</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a asp-action="ExportAuditLogs" asp-route-user="@Model.UserFilter" asp-route-actionFilter="@Model.ActionFilter" asp-route-resource="@Model.ResourceFilter" asp-route-status="@Model.StatusFilter" asp-route-from="@Model.FromFilter?.ToString("yyyy-MM-dd")" asp-route-to="@Model.ToFilter?.ToString("yyyy-MM-dd")" asp-route-format="csv" class="btn btn-outline-secondary btn-sm">Export CSV</a>
+        <a asp-action="ExportAuditLogs" asp-route-user="@Model.UserFilter" asp-route-actionFilter="@Model.ActionFilter" asp-route-resource="@Model.ResourceFilter" asp-route-status="@Model.StatusFilter" asp-route-from="@Model.FromFilter?.ToString("yyyy-MM-dd")" asp-route-to="@Model.ToFilter?.ToString("yyyy-MM-dd")" asp-route-format="pdf" class="btn btn-outline-danger btn-sm">Export PDF</a>
+    </div>
+</div>
+
 <form method="get" class="row g-2 mb-3">
-    <div class="col-md-3"><input name="user" value="@Model.UserFilter" class="form-control form-control-sm" placeholder="Filter by user..." /></div>
-    <div class="col-md-2"><select name="status" class="form-select form-select-sm"><option value="">All Statuses</option><option value="Success" selected="@(Model.StatusFilter == "Success")">Success</option><option value="Failed" selected="@(Model.StatusFilter == "Failed")">Failed</option></select></div>
-    <div class="col-md-2"><input type="date" name="date" value="@Model.DateFilter?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" /></div>
+    <div class="col-md-2"><input name="user" value="@Model.UserFilter" class="form-control form-control-sm" placeholder="User..." /></div>
+    <div class="col-md-2"><input name="actionFilter" value="@Model.ActionFilter" class="form-control form-control-sm" placeholder="Action..." /></div>
+    <div class="col-md-2"><input name="resource" value="@Model.ResourceFilter" class="form-control form-control-sm" placeholder="Resource..." /></div>
+    <div class="col-md-2">
+        <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+            <option value="">All Statuses</option>
+            <option value="Success" selected="@(Model.StatusFilter == "Success")">Success</option>
+            <option value="Failed" selected="@(Model.StatusFilter == "Failed")">Failed</option>
+        </select>
+    </div>
+    <div class="col-md-2"><input type="date" name="from" value="@Model.FromFilter?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" title="From date" /></div>
+    <div class="col-md-2"><input type="date" name="to" value="@Model.ToFilter?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" title="To date" /></div>
     <div class="col-auto"><button type="submit" class="btn btn-primary btn-sm">Filter</button></div>
+    <div class="col-auto"><a asp-action="AuditLogs" class="btn btn-outline-secondary btn-sm">Reset</a></div>
 </form>
+
 <div class="table-responsive bg-body rounded shadow-sm border">
     <table class="table table-hover align-middle mb-0">
-        <thead class="table-light"><tr><th>Log ID</th><th>Timestamp</th><th>User</th><th>Action</th><th>Resource</th><th>Status</th></tr></thead>
-        <tbody>@foreach (var l in Model.Logs) { <tr><td class="font-monospace">@l.Id</td><td class="small">@l.Timestamp.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td><td>@l.UserName</td><td>@l.Action</td><td class="font-monospace">@l.Resource</td><td><partial name="Partials/_StatusBadge" model="l.Status" /></td></tr> }</tbody>
+        <thead class="bg-body-secondary">
+            <tr>
+                <th>Log ID</th>
+                <th><a class="text-decoration-none text-body" href="@SortUrl("timestamp")">Timestamp &#8693;</a></th>
+                <th><a class="text-decoration-none text-body" href="@SortUrl("username")">User &#8693;</a></th>
+                <th><a class="text-decoration-none text-body" href="@SortUrl("action")">Action &#8693;</a></th>
+                <th><a class="text-decoration-none text-body" href="@SortUrl("resource")">Resource &#8693;</a></th>
+                <th><a class="text-decoration-none text-body" href="@SortUrl("status")">Status &#8693;</a></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var l in Model.Logs)
+            {
+                <tr>
+                    <td class="font-monospace small">@l.Id</td>
+                    <td class="small">@l.Timestamp.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td>
+                    <td>@l.UserName</td>
+                    <td>@l.Action</td>
+                    <td class="font-monospace small">@l.Resource</td>
+                    <td><partial name="Partials/_StatusBadge" model="l.Status" /></td>
+                </tr>
+            }
+        </tbody>
     </table>
 </div>
+
+<partial name="Partials/_Pagination" model='new PaginationViewModel(Model.Page, Model.PageSize, Model.TotalCount, Model.TotalPages)' />

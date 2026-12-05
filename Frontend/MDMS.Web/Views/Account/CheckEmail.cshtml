@@ -3,10 +3,15 @@
     <div class="col-md-5">
         <div class="card shadow-sm p-4 text-center">
             <h4 class="fw-bold">Check Your Email</h4>
-            <p class="text-muted small">If an account exists for <strong>@ViewBag.Email</strong>, password reset instructions would be sent in Phase 2.</p>
+            <p class="text-muted small">If an active account exists for <strong>@ViewBag.Email</strong>, password reset instructions have been sent to your inbox.</p>
             <div class="d-flex gap-2 justify-content-center mt-3">
-                <button type="button" class="btn btn-outline-secondary btn-sm" disabled>Resend (Disabled in Phase 1)</button>
-                <a href="/reset-password/demo-token" class="btn btn-outline-primary btn-sm">Preview Reset Screen</a>
+                @if (!string.IsNullOrWhiteSpace(ViewBag.Email as string))
+                {
+                    <form asp-action="ForgotPassword" method="post" class="d-inline">
+                        <input type="hidden" name="Email" value="@ViewBag.Email" />
+                        <button type="submit" class="btn btn-outline-primary btn-sm">Resend Email</button>
+                    </form>
+                }
                 <a href="/login" class="btn btn-primary btn-sm">Back to Login</a>
             </div>
         </div>

@@ -1,12 +1,20 @@
 using MDMS.Application.DTOs;
 using MDMS.Application.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MDMS.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public sealed class BillsController(IBillReadService billReadService) : ControllerBase
+[Authorize(Policy = "AuthenticatedUser")]
+public sealed class BillsController(
+    IBillReadService billReadService,
+    IMeterReadService meterReadService,
+    IOperationsCommandService operationsCommandService,
+    IReportService reportService,
+    ICurrentUserContext currentUser,
+    IZoneScopeResolver zoneScope) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<BillDto>), StatusCodes.Status200OK)]
@@ -16,8 +24,50 @@ public sealed class BillsController(IBillReadService billReadService) : Controll
         [FromQuery] string? status,
         CancellationToken cancellationToken)
     {
-        var bills = await billReadService.GetBillsAsync(userId, meterId, status, cancellationToken);
+        var scopedUser = currentUser.IsEndUser ? currentUser.DomainUserId : userId;
+        var bills = await billReadService.GetBillsAsync(scopedUser, meterId, status, cancellationToken);
+
+        if (currentUser.IsZoneAdmin)
+        {
+            var adminZoneId = await zoneScope.ResolveZoneAdminZoneIdAsync(cancellationToken);
+            var zoneMeters = await meterReadService.GetMetersAsync(zoneId: adminZoneId, cancellationToken: cancellationToken);
+            var allowedMeterIds = zoneMeters.Select(m => m.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            bills = bills.Where(b => allowedMeterIds.Contains(b.MeterId)).ToList();
+        }
+
         return Ok(bills);
+    }
+
+    [HttpGet("paged")]
+    [ProducesResponseType(typeof(PagedResultDto<BillDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResultDto<BillDto>>> GetPaged(
+        [FromQuery] string? userId,
+        [FromQuery] string? meterId,
+        [FromQuery] string? status,
+        [FromQuery] string? month,
+        [FromQuery] string? q,
+        [FromQuery] string? sortBy,
+        [FromQuery] string? sortDir,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
+        CancellationToken cancellationToken = default)
+    {
+        var scopedUser = currentUser.IsEndUser ? currentUser.DomainUserId : userId;
+        var scopedZone = currentUser.IsZoneAdmin
+            ? await zoneScope.ResolveZoneAdminZoneIdAsync(cancellationToken)
+            : null;
+        var result = await billReadService.GetBillsPagedAsync(
+            scopedUser, scopedZone, meterId, status, month, q, sortBy, sortDir, page, pageSize, cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpGet("{id}/pdf")]
+    public async Task<IActionResult> DownloadPdf(string id, CancellationToken ct)
+    {
+        var (bytes, fileName, notFound, forbidden) = await reportService.GenerateBillPdfAsync(id, ct);
+        if (notFound) return NotFound();
+        if (forbidden) return Forbid();
+        return File(bytes!, "application/pdf", fileName);
     }
 
     [HttpGet("{id}")]
@@ -36,6 +86,28 @@ public sealed class BillsController(IBillReadService billReadService) : Controll
                 Detail = $"No bill exists with ID '{id}'."
             });
 
+        if (currentUser.IsEndUser && !string.Equals(bill.UserId, currentUser.DomainUserId, StringComparison.OrdinalIgnoreCase))
+            return Forbid();
+
+        if (currentUser.IsZoneAdmin)
+        {
+            var adminZoneId = await zoneScope.ResolveZoneAdminZoneIdAsync(cancellationToken);
+            var meter = await meterReadService.GetMeterByIdAsync(bill.MeterId, cancellationToken);
+            if (meter is null || !string.Equals(meter.ZoneId, adminZoneId, StringComparison.OrdinalIgnoreCase))
+                return Forbid();
+        }
+
         return Ok(bill);
+    }
+
+    [HttpPost("{id}/pay")]
+    public async Task<IActionResult> Pay(
+        string id,
+        [FromBody] PayBillRequestDto? request,
+        CancellationToken ct)
+    {
+        var result = await operationsCommandService.PayBillAsync(id, request?.PaymentReference, ct);
+        if (!result.Succeeded) return BadRequest(new { error = result.Error });
+        return Ok(result);
     }
 }

@@ -4,6 +4,11 @@
 
 <partial name="Partials/_PageHeader" model='new PageHeaderViewModel("Bill Details", "Daily consumption & cost breakdown", Url.Action("Bills"), "Back to Bills")' />
 
+@if (TempData["Error"] is string errMsg)
+{
+    <div class="alert alert-danger alert-dismissible fade show">@errMsg<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+}
+
 @if (!string.IsNullOrEmpty(Model.ErrorMessage))
 {
     <partial name="Partials/_ErrorState" model='new ErrorStateViewModel(Model.ErrorMessage)' />
@@ -25,19 +30,22 @@
                 <span class="fs-5 fw-bold me-3">Total: ₹@bill.Amount.ToString("N2")</span>
                 <span class="me-3 small">Due Date: <strong>@bill.DueDate.ToString("dd MMM yyyy")</strong></span>
                 <partial name="Partials/_StatusBadge" model="bill.Status" />
+                @if (bill.PaidOn.HasValue)
+                {
+                    <span class="ms-2 small text-success">Paid on @bill.PaidOn.Value.ToString("dd MMM yyyy")</span>
+                }
             </div>
         </div>
         <div class="d-flex gap-2">
             <button type="button" class="btn btn-outline-primary btn-sm" onclick="window.print()">Print Bill</button>
-            <button type="button" class="btn btn-outline-secondary btn-sm" disabled>Download PDF (Phase 3)</button>
-            <button type="button" class="btn btn-primary btn-sm" disabled>Pay Now (Phase 3)</button>
+            <a asp-action="DownloadBillPdf" asp-route-id="@bill.Id" class="btn btn-primary btn-sm">Download PDF</a>
         </div>
     </div>
 </div>
 
 <div class="table-responsive bg-body rounded shadow-sm border">
     <table class="table table-sm table-striped mb-0">
-        <thead class="table-light">
+        <thead class="bg-body-secondary">
             <tr>
                 <th>Date</th>
                 <th>Meter Reading</th>

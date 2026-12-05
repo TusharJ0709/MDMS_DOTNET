@@ -1,88 +1,307 @@
+using System.Security.Claims;
 using MDMS.Web.Services.ApiClient;
 using MDMS.Web.ViewModels.Account;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MDMS.Web.Controllers;
 
 public sealed class AccountController(MdmsApiClient apiClient) : Controller
 {
+    private const string OfflineMsg = "Backend API is unavailable. Start MDMS.API and try again.";
+
     [HttpGet("/login")]
-    public IActionResult Login() => View(new LoginViewModel());
+    public IActionResult Login()
+    {
+        if (User.Identity?.IsAuthenticated == true)
+        {
+            var role = User.FindFirstValue(ClaimTypes.Role);
+            return role switch
+            {
+                "EnterpriseAdmin" => RedirectToAction("Dashboard", "Enterprise"),
+                "ZoneAdmin" => RedirectToAction("Dashboard", "Zone"),
+                _ => RedirectToAction("Dashboard", "EndUser")
+            };
+        }
+        return View(new LoginViewModel());
+    }
 
     [HttpPost("/login")]
-    public IActionResult Login(LoginViewModel model)
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Login(LoginViewModel model, CancellationToken ct)
     {
         if (!ModelState.IsValid) return View(model);
-        // Phase 1 UI-only prototype: redirect to active preview role dashboard
-        return RedirectToAction("Switch", "RoleSwitcher", new { role = "EndUser" });
+
+        try
+        {
+            var auth = await apiClient.LoginAsync(model.Email, model.Password, ct);
+            if (auth is null)
+            {
+                ModelState.AddModelError(string.Empty, "Invalid email/password or your account has been deactivated.");
+                return View(model);
+            }
+
+            var claims = new List<Claim>
+            {
+                new(ClaimTypes.NameIdentifier, auth.User.Id),
+                new("domain_user_id", auth.User.Id),
+                new(ClaimTypes.Name, auth.User.FullName),
+                new(ClaimTypes.Email, auth.User.Email),
+                new(ClaimTypes.Role, auth.User.Role)
+            };
+            if (!string.IsNullOrWhiteSpace(auth.User.ZoneId))
+                claims.Add(new Claim("zone_id", auth.User.ZoneId));
+
+            var identity = new ClaimsIdentity(
+                claims,
+                CookieAuthenticationDefaults.AuthenticationScheme,
+                ClaimTypes.Name,
+                ClaimTypes.Role);
+
+            var props = new AuthenticationProperties
+            {
+                IsPersistent = model.RememberMe,
+                ExpiresUtc = auth.ExpiresAtUtc
+            };
+            props.StoreTokens(
+            [
+                new AuthenticationToken { Name = "access_token", Value = auth.AccessToken }
+            ]);
+
+            Response.Cookies.Delete(RoleSwitcherController.RoleCookieName);
+
+            await HttpContext.SignInAsync(
+                CookieAuthenticationDefaults.AuthenticationScheme,
+                new ClaimsPrincipal(identity),
+                props);
+
+            return auth.User.Role switch
+            {
+                "EnterpriseAdmin" => RedirectToAction("Dashboard", "Enterprise"),
+                "ZoneAdmin" => RedirectToAction("Dashboard", "Zone"),
+                _ => RedirectToAction("Dashboard", "EndUser")
+            };
+        }
+        catch (HttpRequestException)
+        {
+            ModelState.AddModelError(string.Empty, OfflineMsg);
+            return View(model);
+        }
+    }
+
+    [HttpPost("/logout")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Logout()
+    {
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        Response.Cookies.Delete(RoleSwitcherController.RoleCookieName);
+        return Redirect("/login");
     }
 
     [HttpGet("/forgot-password")]
     public IActionResult ForgotPassword() => View(new ForgotPasswordViewModel());
 
     [HttpPost("/forgot-password")]
-    public IActionResult ForgotPassword(ForgotPasswordViewModel model)
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ForgotPassword(ForgotPasswordViewModel model, CancellationToken ct)
     {
         if (!ModelState.IsValid) return View(model);
-        // Phase 1: display Check Your Email screen without sending email
-        return RedirectToAction(nameof(CheckEmail), new { email = model.Email });
+        try
+        {
+            var (ok, err) = await apiClient.ForgotPasswordAsync(model.Email, ct);
+            if (!ok)
+            {
+                ModelState.AddModelError(string.Empty, err ?? "Unable to process password reset request.");
+                return View(model);
+            }
+            return RedirectToAction(nameof(CheckEmail), new { email = model.Email });
+        }
+        catch (HttpRequestException)
+        {
+            ModelState.AddModelError(string.Empty, OfflineMsg);
+            return View(model);
+        }
     }
 
     [HttpGet("/check-email")]
     public IActionResult CheckEmail(string? email)
     {
-        ViewBag.Email = email ?? "user@mdms.local";
+        ViewBag.Email = email ?? string.Empty;
         return View();
     }
 
-    [HttpGet("/reset-password/{token?}")]
-    public IActionResult ResetPassword(string? token) =>
-        View(new ResetPasswordViewModel { Token = token ?? "preview-token" });
+    [HttpGet("/reset-password")]
+    public IActionResult ResetPassword(string? email, string? token) =>
+        View(new ResetPasswordViewModel { Email = email ?? string.Empty, Token = token ?? string.Empty });
 
-    [HttpPost("/reset-password/{token?}")]
-    public IActionResult ResetPassword(ResetPasswordViewModel model)
+    [HttpPost("/reset-password")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ResetPassword(ResetPasswordViewModel model, CancellationToken ct)
     {
         if (!ModelState.IsValid) return View(model);
-        return RedirectToAction(nameof(PasswordUpdated));
+        try
+        {
+            var (ok, err) = await apiClient.ResetPasswordAsync(model.Email, model.Token, model.NewPassword, ct);
+            if (!ok)
+            {
+                ModelState.AddModelError(string.Empty, err ?? "Unable to reset password.");
+                return View(model);
+            }
+            if (User.Identity?.IsAuthenticated == true)
+            {
+                await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                Response.Cookies.Delete(RoleSwitcherController.RoleCookieName);
+            }
+            return RedirectToAction(nameof(PasswordUpdated));
+        }
+        catch (HttpRequestException)
+        {
+            ModelState.AddModelError(string.Empty, OfflineMsg);
+            return View(model);
+        }
     }
 
     [HttpGet("/password-updated")]
     public IActionResult PasswordUpdated() => View();
 
+    [Authorize]
     [HttpGet]
     public async Task<IActionResult> ProfileSettings(CancellationToken ct)
     {
+        return View(await LoadProfileViewModelAsync(ct));
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> UpdateProfile(string name, string phone, CancellationToken ct)
+    {
         try
         {
-            var customers = await apiClient.GetCustomersAsync(ct: ct);
-            var sampleUser = customers.FirstOrDefault();
-            var prefs = sampleUser is not null
-                ? await apiClient.GetUserNotificationPreferencesAsync(sampleUser.Id, ct)
-                : null;
-
-            return View(new ProfileSettingsViewModel
-            {
-                Name = sampleUser?.Name ?? "Ananya Rao",
-                Email = sampleUser?.Email ?? "ananya.rao@mdms.local",
-                Phone = sampleUser?.Phone ?? "+91 98450 12345",
-                Role = Request.Cookies["MDMS.PreviewRole"] ?? "EndUser",
-                EmailEnabled = prefs?.EmailEnabled ?? true,
-                SmsEnabled = prefs?.SmsEnabled ?? false
-            });
+            var (ok, err) = await apiClient.UpdateProfileAsync(name, phone, ct);
+            TempData[ok ? "Success" : "Error"] = ok ? "Profile details updated." : (err ?? "Could not update profile.");
         }
         catch (HttpRequestException)
         {
-            return View(new ProfileSettingsViewModel
-            {
-                ErrorMessage = "Backend API unavailable. Showing default profile preview values."
-            });
+            TempData["Error"] = OfflineMsg;
+        }
+        return RedirectToAction(nameof(ProfileSettings));
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ChangePassword(string currentPassword, string newPassword, string confirmPassword, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(currentPassword) || string.IsNullOrWhiteSpace(newPassword))
+        {
+            TempData["Error"] = "Current password and new password are required.";
+            return RedirectToAction(nameof(ProfileSettings));
+        }
+
+        if (newPassword != confirmPassword)
+        {
+            TempData["Error"] = "New password and confirmation do not match.";
+            return RedirectToAction(nameof(ProfileSettings));
+        }
+
+        try
+        {
+            var (ok, err) = await apiClient.ChangePasswordAsync(currentPassword, newPassword, ct);
+            TempData[ok ? "Success" : "Error"] = ok ? "Password changed successfully." : (err ?? "Password change failed.");
+        }
+        catch (HttpRequestException)
+        {
+            TempData["Error"] = OfflineMsg;
+        }
+        return RedirectToAction(nameof(ProfileSettings));
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveNotificationPreferences(bool emailEnabled = false, bool smsEnabled = false, CancellationToken ct = default)
+    {
+        try
+        {
+            var userId = User.FindFirstValue("domain_user_id") ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var (ok, err) = await apiClient.SaveUserNotificationPreferenceAsync(userId, emailEnabled, smsEnabled, ct);
+            TempData[ok ? "Success" : "Error"] = ok ? "Notification preferences saved." : (err ?? "Could not save preferences.");
+        }
+        catch (HttpRequestException)
+        {
+            TempData["Error"] = OfflineMsg;
+        }
+        return RedirectToAction(nameof(ProfileSettings));
+    }
+
+    [Authorize]
+    [HttpGet]
+    public async Task<IActionResult> HeaderNotifications(CancellationToken ct)
+    {
+        try
+        {
+            var items = await apiClient.GetNotificationsAsync(ct: ct);
+            var unreadCount = items.Count(n => !n.Read);
+            return Json(new { unreadCount, items = items.Take(5) });
+        }
+        catch
+        {
+            return Json(new { unreadCount = 0, items = Array.Empty<object>() });
         }
     }
 
+    [Authorize]
     [HttpPost]
-    public IActionResult ProfileSettings(ProfileSettingsViewModel model)
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> MarkHeaderNotificationRead(string id, string? returnUrl, CancellationToken ct)
     {
-        model.StatusMessage = "Validation passed (Phase 1 preview only — changes are not persisted to PostgreSQL).";
-        return View(model);
+        try { await apiClient.MarkNotificationReadAsync(id, ct); } catch { }
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+            return LocalRedirect(returnUrl);
+        return RedirectToAction("Index", "Home");
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> MarkAllHeaderNotificationsRead(string? returnUrl, CancellationToken ct)
+    {
+        try { await apiClient.MarkAllNotificationsReadAsync(ct); } catch { }
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+            return LocalRedirect(returnUrl);
+        return RedirectToAction("Index", "Home");
+    }
+
+    private async Task<ProfileSettingsViewModel> LoadProfileViewModelAsync(CancellationToken ct)
+    {
+        try
+        {
+            var profile = await apiClient.GetProfileAsync(ct);
+            var prefs = await apiClient.GetUserNotificationPreferencesAsync(profile?.Id, ct);
+
+            return new ProfileSettingsViewModel
+            {
+                Name = profile?.Name ?? User.Identity?.Name ?? string.Empty,
+                Email = profile?.Email ?? User.FindFirstValue(ClaimTypes.Email) ?? string.Empty,
+                Phone = profile?.Phone ?? string.Empty,
+                Role = profile?.Role ?? User.FindFirstValue(ClaimTypes.Role) ?? string.Empty,
+                ZoneName = profile?.ZoneName,
+                EmailEnabled = prefs?.EmailEnabled ?? true,
+                SmsEnabled = prefs?.SmsEnabled ?? false
+            };
+        }
+        catch (HttpRequestException)
+        {
+            return new ProfileSettingsViewModel
+            {
+                Name = User.Identity?.Name ?? string.Empty,
+                Email = User.FindFirstValue(ClaimTypes.Email) ?? string.Empty,
+                Role = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty,
+                ErrorMessage = OfflineMsg
+            };
+        }
     }
 }

@@ -17,6 +17,7 @@ public class Zone
     public int MeterCount { get; set; }
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
+    [System.ComponentModel.DataAnnotations.ConcurrencyCheck] public int Version { get; set; } = 1;
 }
 
 public class AppUser
@@ -35,6 +36,7 @@ public class AppUser
     [JsonIgnore] public string PasswordHash { get; set; } = "";
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? DeactivatedAt { get; set; }  // empty while active
+    [System.ComponentModel.DataAnnotations.ConcurrencyCheck] public int Version { get; set; } = 1;
 }
 
 public class Meter
@@ -50,6 +52,7 @@ public class Meter
     public DateOnly InstalledDate { get; set; }
     public string TariffCategory { get; set; } = "";
     public string Address { get; set; } = "";
+    [System.ComponentModel.DataAnnotations.ConcurrencyCheck] public int Version { get; set; } = 1;
 }
 public class Bill
 {
@@ -170,6 +173,7 @@ public class ZoneSettings
     public int InactiveMeterDays { get; set; }
     public bool EmailEnabled { get; set; }
     public bool SmsEnabled { get; set; }
+    [System.ComponentModel.DataAnnotations.ConcurrencyCheck] public int Version { get; set; } = 1;
 }
 
 // A list with one item, exactly like in db.json: GET /enterpriseSettings returns [ { ... } ].
@@ -184,6 +188,7 @@ public class EnterpriseSettings
     public string Currency { get; set; } = "";
     public bool EmailEnabled { get; set; }
     public bool SmsEnabled { get; set; }
+    [System.ComponentModel.DataAnnotations.ConcurrencyCheck] public int Version { get; set; } = 1;
 }
 
 public class UserNotificationPreference

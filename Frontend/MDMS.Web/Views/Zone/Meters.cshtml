@@ -1,76 +1,306 @@
 @using MDMS.Web.Views.Shared
 @model MDMS.Web.ViewModels.ZoneMetersViewModel
-@{ ViewData["Title"] = "Meter Management"; }
+@{
+    ViewData["Title"] = "Meter Management";
+    string SortUrl(string col)
+    {
+        var nextDir = string.Equals(Model.SortBy, col, StringComparison.OrdinalIgnoreCase) &&
+                      string.Equals(Model.SortDir, "asc", StringComparison.OrdinalIgnoreCase)
+            ? "desc" : "asc";
+        return Url.Action("Meters", new { status = Model.SelectedStatus, q = Model.Search, sortBy = col, sortDir = nextDir, page = 1 }) ?? "#";
+    }
+}
 
-<div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
     <div>
         <h2 class="h4 fw-bold mb-0">Meter Management — @Model.ZoneName</h2>
-        <p class="text-muted small mb-0">Smart meters assigned to your zone</p>
+        <p class="text-muted small mb-0">Smart meters assigned to your zone (Server-side search, sort, paging, CSV &amp; bulk operations)</p>
     </div>
-    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addMeterModal">+ Add Meter</button>
+    <div class="d-flex flex-wrap gap-2">
+        <a asp-action="ExportMetersCsv" asp-route-status="@Model.SelectedStatus" asp-route-q="@Model.Search" class="btn btn-outline-secondary btn-sm">Export CSV</a>
+        <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#importZoneMetersModal">Import CSV</button>
+        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addZoneMeterModal">+ Add Meter</button>
+    </div>
 </div>
+
+@if (TempData["Success"] is string okMsg)
+{
+    <div class="alert alert-success alert-dismissible fade show">@okMsg<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+}
+@if (TempData["Error"] is string errMsg)
+{
+    <div class="alert alert-danger alert-dismissible fade show">@errMsg<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+}
+
+@if (!string.IsNullOrEmpty(Model.ErrorMessage))
+{
+    <partial name="Partials/_ErrorState" model='new ErrorStateViewModel(Model.ErrorMessage, Url.Action("Meters"))' />
+    return;
+}
+
+@if (Model.ImportPreview is not null)
+{
+    var p = Model.ImportPreview;
+    <div class="card border-info shadow-sm mb-4">
+        <div class="card-header bg-info-subtle d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <strong>CSV Import Preview (@p.EntityType): @p.ValidCount valid, @p.InvalidCount invalid of @p.TotalRows row(s)</strong>
+            <div class="d-flex gap-2">
+                @if (!string.IsNullOrEmpty(p.ErrorReportCsv))
+                {
+                    <form asp-action="DownloadCsvErrorReport" method="post" class="d-inline">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="errorCsv" value="@p.ErrorReportCsv" />
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Download Error CSV</button>
+                    </form>
+                }
+                @if (p.InvalidCount == 0 && p.ValidCount > 0)
+                {
+                    <form asp-action="CommitMetersCsv" method="post" class="d-inline">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="importValidOnly" value="false" />
+                        <button type="submit" class="btn btn-sm btn-success" onclick="return confirm('Commit @p.ValidCount meter(s) to database?');">Confirm Import (@p.ValidCount)</button>
+                    </form>
+                }
+                else if (p.ValidCount > 0)
+                {
+                    <form asp-action="CommitMetersCsv" method="post" class="d-inline">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="importValidOnly" value="true" />
+                        <button type="submit" class="btn btn-sm btn-warning" onclick="return confirm('Import only the @p.ValidCount valid row(s) and skip @p.InvalidCount invalid row(s)?');">Import Valid Rows Only (@p.ValidCount)</button>
+                    </form>
+                }
+            </div>
+        </div>
+        <div class="table-responsive" style="max-height: 260px;">
+            <table class="table table-sm mb-0">
+                <thead class="bg-body-secondary"><tr><th>Row</th><th>Meter ID</th><th>Owner</th><th>Address</th><th>Status</th><th>Validation</th></tr></thead>
+                <tbody>
+                    @foreach (var r in p.Rows)
+                    {
+                        <tr class="@(r.IsValid ? "" : "table-danger")">
+                            <td>@r.RowNumber</td>
+                            <td class="font-monospace">@(r.Fields.TryGetValue("MeterId", out var mid) ? mid : "")</td>
+                            <td>@(r.Fields.TryGetValue("OwnerEmail", out var oe) ? oe : (r.Fields.TryGetValue("OwnerId", out var oid) ? oid : ""))</td>
+                            <td>@(r.Fields.TryGetValue("Address", out var addr) ? addr : "")</td>
+                            <td>@(r.IsValid ? "Valid" : "Error")</td>
+                            <td class="small text-danger">@r.Error</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
 
 <form method="get" class="row g-2 mb-3">
     <div class="col-md-4">
         <input name="q" value="@Model.Search" class="form-control form-control-sm" placeholder="Search meter ID or owner..." />
     </div>
     <div class="col-md-3">
-        <select name="status" class="form-select form-select-sm">
+        <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
             <option value="">All Statuses</option>
             <option value="Active" selected="@(Model.SelectedStatus == "Active")">Active</option>
             <option value="Inactive" selected="@(Model.SelectedStatus == "Inactive")">Inactive</option>
         </select>
     </div>
     <div class="col-auto"><button type="submit" class="btn btn-outline-primary btn-sm">Filter</button></div>
+    <div class="col-auto"><a asp-action="Meters" class="btn btn-outline-secondary btn-sm">Reset</a></div>
 </form>
 
-<div class="table-responsive bg-body rounded shadow-sm border">
-    <table class="table table-hover align-middle mb-0">
-        <thead class="table-light">
-            <tr>
-                <th>Meter ID</th>
-                <th>Owner</th>
-                <th>Status</th>
-                <th>Last Reading (kWh)</th>
-                <th class="text-end">Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var m in Model.Meters)
-            {
+<form id="bulkMeterForm" asp-action="BulkDeactivateMeters" method="post">
+    @Html.AntiForgeryToken()
+    <div class="mb-2">
+        <button type="submit" class="btn btn-sm btn-outline-warning" onclick="return confirm('Deactivate all selected meters?');">Bulk Deactivate Selected</button>
+    </div>
+    <div class="table-responsive bg-body rounded shadow-sm border">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="bg-body-secondary">
                 <tr>
-                    <td class="font-monospace">@m.Id</td>
-                    <td>@m.OwnerName</td>
-                    <td><partial name="Partials/_StatusBadge" model="m.Status" /></td>
-                    <td>@m.LastReading.ToString("N2")</td>
-                    <td class="text-end">
-                        <a asp-action="MeterDetails" asp-route-id="@m.Id" class="btn btn-sm btn-outline-primary">View Details</a>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#mdmsConfirmModal">Edit</button>
-                        <button type="button" class="btn btn-sm btn-outline-warning" data-bs-toggle="modal" data-bs-target="#mdmsConfirmModal">
-                            @(m.Status == "Active" ? "Deactivate" : "Activate")
-                        </button>
-                    </td>
+                    <th style="width: 36px;"><input type="checkbox" id="selectAllZoneMeters" class="form-check-input" /></th>
+                    <th><a class="text-decoration-none text-body" href="@SortUrl("id")">Meter ID &#8693;</a></th>
+                    <th><a class="text-decoration-none text-body" href="@SortUrl("ownername")">Owner &#8693;</a></th>
+                    <th>Tariff</th>
+                    <th><a class="text-decoration-none text-body" href="@SortUrl("status")">Status &#8693;</a></th>
+                    <th><a class="text-decoration-none text-body" href="@SortUrl("lastreading")">Last Reading (kWh) &#8693;</a></th>
+                    <th class="text-end">Actions</th>
                 </tr>
-            }
-        </tbody>
-    </table>
-</div>
+            </thead>
+            <tbody>
+                @foreach (var m in Model.Meters)
+                {
+                    var isActive = m.Status.Equals("Active", StringComparison.OrdinalIgnoreCase);
+                    <tr>
+                        <td><input type="checkbox" name="selectedIds" value="@m.Id" class="form-check-input meter-chk" /></td>
+                        <td class="font-monospace">@m.Id</td>
+                        <td>@m.OwnerName</td>
+                        <td>@m.TariffCategory</td>
+                        <td><partial name="Partials/_StatusBadge" model="m.Status" /></td>
+                        <td>@m.LastReading.ToString("N2")</td>
+                        <td class="text-end">
+                            <a asp-action="MeterDetails" asp-route-id="@m.Id" class="btn btn-sm btn-outline-primary">Details</a>
+                            <button type="button" class="btn btn-sm btn-outline-secondary"
+                                    data-bs-toggle="modal" data-bs-target="#editZoneMeterModal"
+                                    data-meter-id="@m.Id"
+                                    data-meter-owner="@m.OwnerId"
+                                    data-meter-tariff="@m.TariffCategory"
+                                    data-meter-address="@m.Address"
+                                    data-meter-status="@m.Status">
+                                Edit
+                            </button>
+                            <button type="button"
+                                    class="btn btn-sm @(isActive ? "btn-outline-warning" : "btn-outline-success")"
+                                    onclick="submitToggleMeter('@m.Id', '@(isActive ? "Deactivate" : "Activate")');">
+                                @(isActive ? "Deactivate" : "Activate")
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</form>
 
-<!-- Add Meter Validated Preview Modal -->
-<div class="modal fade" id="addMeterModal" tabindex="-1">
+<form id="singleToggleMeterForm" asp-action="ToggleMeterStatus" method="post" class="d-none">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="meterId" id="singleToggleMeterId" />
+</form>
+
+<partial name="Partials/_Pagination" model='new PaginationViewModel(Model.Page, Model.PageSize, Model.TotalCount, Model.TotalPages)' />
+
+<!-- Add Meter Modal -->
+<div class="modal fade" id="addZoneMeterModal" tabindex="-1">
     <div class="modal-dialog">
-        <form class="modal-content" onsubmit="event.preventDefault(); alert('Validated locally (Phase 1 preview — no record saved).');">
-            <div class="modal-header"><h5 class="modal-title">Add Smart Meter (Preview)</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <form asp-action="CreateMeter" method="post" class="modal-content">
+            @Html.AntiForgeryToken()
+            <div class="modal-header"><h5 class="modal-title">Provision Smart Meter (@Model.ZoneName)</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
             <div class="modal-body">
-                <div class="mb-2"><label class="form-label">Serial / Meter ID *</label><input class="form-control" required placeholder="MTR-2026-999" /></div>
-                <div class="mb-2"><label class="form-label">Customer Email *</label><input type="email" class="form-control" required placeholder="customer@example.com" /></div>
-                <div class="mb-2"><label class="form-label">Tariff Category *</label><select class="form-select"><option>Domestic LT-1</option><option>Commercial LT-3</option></select></div>
+                <div class="mb-2"><label class="form-label">Serial / Meter ID (optional)</label><input name="meterId" class="form-control" placeholder="MTR-2026-999" /></div>
+                <div class="mb-2">
+                    <label class="form-label">Consumer <span class="text-danger">*</span></label>
+                    @if (Model.ZoneCustomers.Any())
+                    {
+                        <select name="ownerId" class="form-select" required>
+                            <option value="">-- Select Zone Customer --</option>
+                            @foreach (var c in Model.ZoneCustomers)
+                            {
+                                <option value="@c.Id">@c.Name (@c.Email)</option>
+                            }
+                        </select>
+                    }
+                    else
+                    {
+                        <input name="ownerId" class="form-control" required placeholder="Customer ID or Email" />
+                    }
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">Tariff Category</label>
+                    <select name="tariffCategory" class="form-select">
+                        <option value="Domestic LT-1">Domestic LT-1</option>
+                        <option value="Commercial LT-3">Commercial LT-3</option>
+                        <option value="Industrial HT-2">Industrial HT-2</option>
+                    </select>
+                </div>
+                <div class="mb-2"><label class="form-label">Installation Address <span class="text-danger">*</span></label><input name="address" class="form-control" required /></div>
+                <div class="mb-2"><label class="form-label">Initial Reading (kWh)</label><input name="initialReading" type="number" step="0.01" min="0" value="0" class="form-control" /></div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
-                <button type="submit" class="btn btn-primary btn-sm">Validate Form</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm">Create Meter</button>
             </div>
         </form>
     </div>
 </div>
-<partial name="Partials/_ConfirmDialog" />
+
+<!-- Edit Meter Modal -->
+<div class="modal fade" id="editZoneMeterModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form asp-action="UpdateMeter" method="post" class="modal-content">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="meterId" id="zEditMeterId" />
+            <div class="modal-header"><h5 class="modal-title">Edit Smart Meter</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="mb-2">
+                    <label class="form-label">Consumer <span class="text-danger">*</span></label>
+                    @if (Model.ZoneCustomers.Any())
+                    {
+                        <select name="ownerId" id="zEditMeterOwner" class="form-select" required>
+                            @foreach (var c in Model.ZoneCustomers)
+                            {
+                                <option value="@c.Id">@c.Name (@c.Email)</option>
+                            }
+                        </select>
+                    }
+                    else
+                    {
+                        <input name="ownerId" id="zEditMeterOwner" class="form-control" required />
+                    }
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">Tariff Category</label>
+                    <select name="tariffCategory" id="zEditMeterTariff" class="form-select">
+                        <option value="Domestic LT-1">Domestic LT-1</option>
+                        <option value="Commercial LT-3">Commercial LT-3</option>
+                        <option value="Industrial HT-2">Industrial HT-2</option>
+                    </select>
+                </div>
+                <div class="mb-2"><label class="form-label">Address <span class="text-danger">*</span></label><input name="address" id="zEditMeterAddress" class="form-control" required /></div>
+                <div class="mb-2">
+                    <label class="form-label">Status</label>
+                    <select name="status" id="zEditMeterStatus" class="form-select">
+                        <option value="Active">Active</option>
+                        <option value="Inactive">Inactive</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- CSV Import Modal -->
+<div class="modal fade" id="importZoneMetersModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form asp-action="PreviewMetersCsv" method="post" enctype="multipart/form-data" class="modal-content">
+            @Html.AntiForgeryToken()
+            <div class="modal-header"><h5 class="modal-title">Import Zone Meters (CSV)</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <p class="small text-muted mb-2">
+                    Required CSV columns: <code>MeterId,OwnerEmail,Address</code>. Optional: <code>TariffCategory,InitialReading,InstalledDate</code>.
+                    You will review a validation preview before committing.
+                </p>
+                <input type="file" name="csvFile" accept=".csv,text/csv" class="form-control" required />
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm">Upload &amp; Preview</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        document.getElementById('selectAllZoneMeters')?.addEventListener('change', function () {
+            document.querySelectorAll('.meter-chk').forEach(c => c.checked = this.checked);
+        });
+        function submitToggleMeter(id, verb) {
+            if (!confirm(verb + ' meter ' + id + '?')) return;
+            document.getElementById('singleToggleMeterId').value = id;
+            document.getElementById('singleToggleMeterForm').submit();
+        }
+        const zEditModal = document.getElementById('editZoneMeterModal');
+        if (zEditModal) {
+            zEditModal.addEventListener('show.bs.modal', e => {
+                const b = e.relatedTarget;
+                document.getElementById('zEditMeterId').value = b.getAttribute('data-meter-id') || '';
+                document.getElementById('zEditMeterOwner').value = b.getAttribute('data-meter-owner') || '';
+                document.getElementById('zEditMeterTariff').value = b.getAttribute('data-meter-tariff') || 'Domestic LT-1';
+                document.getElementById('zEditMeterAddress').value = b.getAttribute('data-meter-address') || '';
+                document.getElementById('zEditMeterStatus').value = b.getAttribute('data-meter-status') || 'Active';
+            });
+        }
+    </script>
+}

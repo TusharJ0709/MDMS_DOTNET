@@ -1,102 +1,230 @@
-@using System.Text.Json
 @using MDMS.Web.Views.Shared
 @model MDMS.Web.ViewModels.EnterpriseMetersViewModel
 @{
     ViewData["Title"] = "Enterprise Meter Management";
-    var zoneTotals = Model.Meters
-        .GroupBy(m => m.ZoneName)
-        .Select(g => new { Zone = g.Key, TotalReading = Math.Round(g.Sum(m => m.LastReading), 2) })
-        .OrderBy(x => x.Zone)
-        .ToList();
+    string SortUrl(string col)
+    {
+        var nextDir = string.Equals(Model.SortBy, col, StringComparison.OrdinalIgnoreCase) &&
+                      string.Equals(Model.SortDir, "asc", StringComparison.OrdinalIgnoreCase)
+            ? "desc" : "asc";
+        return Url.Action("Meters", new { zoneId = Model.SelectedZoneId, status = Model.SelectedStatus, q = Model.Search, sortBy = col, sortDir = nextDir, page = 1 }) ?? "#";
+    }
 }
 
-<partial name="Partials/_PageHeader" model='new PageHeaderViewModel("Enterprise Meter Management", "Cross-zone smart meter inventory and cumulative zone readings")' />
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
+    <div>
+        <h2 class="h4 fw-bold mb-0">Enterprise Meter Management</h2>
+        <p class="text-muted small mb-0">Cross-zone smart meter inventory and cumulative zone readings</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a asp-action="ExportMetersCsv" asp-route-zoneId="@Model.SelectedZoneId" asp-route-status="@Model.SelectedStatus" asp-route-q="@Model.Search" class="btn btn-outline-secondary btn-sm">Export CSV</a>
+        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addEnterpriseMeterModal">+ Provision Meter</button>
+    </div>
+</div>
+
+@if (TempData["Success"] is string okMsg)
+{
+    <div class="alert alert-success alert-dismissible fade show">@okMsg<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+}
+@if (TempData["Error"] is string errMsg)
+{
+    <div class="alert alert-danger alert-dismissible fade show">@errMsg<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+}
 
 @if (!string.IsNullOrEmpty(Model.ErrorMessage))
 {
     <partial name="Partials/_ErrorState" model='new ErrorStateViewModel(Model.ErrorMessage, Url.Action("Meters"))' />
-    return;
 }
-
-@if (zoneTotals.Any())
+else
 {
-    <div class="card shadow-sm mb-4 p-3">
-        <div class="fw-bold small text-uppercase text-muted mb-2">Total Recorded Consumption by Zone (kWh)</div>
-        <canvas id="entMetersZoneChart" height="75"></canvas>
-    </div>
+    <form method="get" class="row g-2 mb-3">
+        <div class="col-md-3">
+            <select name="zoneId" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="">All Zones</option>
+                @foreach (var z in Model.Zones)
+                {
+                    <option value="@z.Id" selected="@(Model.SelectedZoneId == z.Id)">@z.Name</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-2">
+            <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="">All Statuses</option>
+                <option value="Active" selected="@(Model.SelectedStatus == "Active")">Active</option>
+                <option value="Inactive" selected="@(Model.SelectedStatus == "Inactive")">Inactive</option>
+            </select>
+        </div>
+        <div class="col-md-4">
+            <input name="q" value="@Model.Search" class="form-control form-control-sm" placeholder="Search meter ID, owner, or zone..." />
+        </div>
+        <div class="col-auto"><button type="submit" class="btn btn-outline-primary btn-sm">Filter</button></div>
+        <div class="col-auto"><a asp-action="Meters" class="btn btn-outline-secondary btn-sm">Reset</a></div>
+    </form>
+
+    <form asp-action="BulkDeactivateMeters" method="post">
+        @Html.AntiForgeryToken()
+        <div class="mb-2">
+            <button type="submit" class="btn btn-sm btn-outline-warning" onclick="return confirm('Deactivate all selected meters?');">Bulk Deactivate Selected</button>
+        </div>
+        <div class="table-responsive bg-body rounded shadow-sm border">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="bg-body-secondary">
+                    <tr>
+                        <th style="width: 36px;"><input type="checkbox" id="selectAllEntMeters" class="form-check-input" /></th>
+                        <th><a class="text-decoration-none text-body" href="@SortUrl("id")">Meter ID &#8693;</a></th>
+                        <th><a class="text-decoration-none text-body" href="@SortUrl("zonename")">Zone &#8693;</a></th>
+                        <th><a class="text-decoration-none text-body" href="@SortUrl("ownername")">Owner &#8693;</a></th>
+                        <th>Tariff</th>
+                        <th><a class="text-decoration-none text-body" href="@SortUrl("status")">Status &#8693;</a></th>
+                        <th><a class="text-decoration-none text-body" href="@SortUrl("lastreading")">Last Reading (kWh) &#8693;</a></th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var m in Model.Meters)
+                    {
+                        var isActive = m.Status.Equals("Active", StringComparison.OrdinalIgnoreCase);
+                        <tr>
+                            <td><input type="checkbox" name="selectedIds" value="@m.Id" class="form-check-input ent-meter-chk" /></td>
+                            <td class="font-monospace">@m.Id</td>
+                            <td>@m.ZoneName</td>
+                            <td>@m.OwnerName</td>
+                            <td>@m.TariffCategory</td>
+                            <td><partial name="Partials/_StatusBadge" model="m.Status" /></td>
+                            <td>@m.LastReading.ToString("N2")</td>
+                            <td class="text-end">
+                                <button type="button" class="btn btn-sm btn-outline-secondary"
+                                        data-bs-toggle="modal" data-bs-target="#editEnterpriseMeterModal"
+                                        data-meter-id="@m.Id"
+                                        data-meter-zone="@m.ZoneId"
+                                        data-meter-owner="@m.OwnerId"
+                                        data-meter-tariff="@m.TariffCategory"
+                                        data-meter-address="@m.Address"
+                                        data-meter-status="@m.Status">
+                                    Edit
+                                </button>
+                                <button type="button"
+                                        class="btn btn-sm @(isActive ? "btn-outline-warning" : "btn-outline-success")"
+                                        onclick="submitEntToggleMeter('@m.Id', '@(isActive ? "Deactivate" : "Activate")');">
+                                    @(isActive ? "Deactivate" : "Activate")
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </form>
+
+    <form id="entSingleToggleMeterForm" asp-action="ToggleMeterStatus" method="post" class="d-none">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="meterId" id="entSingleToggleMeterId" />
+    </form>
+
+    <partial name="Partials/_Pagination" model='new PaginationViewModel(Model.Page, Model.PageSize, Model.TotalCount, Model.TotalPages)' />
 }
 
-<form method="get" class="row g-2 mb-3">
-    <div class="col-md-3">
-        <select name="zoneId" class="form-select form-select-sm" onchange="this.form.submit()">
-            <option value="">All Zones</option>
-            @foreach (var z in Model.Zones)
-            {
-                <option value="@z.Id" selected="@(z.Id == Model.SelectedZoneId)">@z.Name</option>
-            }
-        </select>
+<!-- Provision Meter Modal -->
+<div class="modal fade" id="addEnterpriseMeterModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form asp-controller="Enterprise" asp-action="CreateMeter" method="post" class="modal-content">
+            @Html.AntiForgeryToken()
+            <div class="modal-header"><h5 class="modal-title">Provision Smart Meter</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="mb-2"><label class="form-label">Serial / Meter ID (optional)</label><input name="meterId" class="form-control" placeholder="MTR-2026-999" /></div>
+                <div class="mb-2">
+                    <label class="form-label">Zone <span class="text-danger">*</span></label>
+                    <select name="zoneId" class="form-select" required>
+                        <option value="">-- Select Zone --</option>
+                        @foreach (var z in Model.Zones)
+                        {
+                            <option value="@z.Id">@z.Name (@z.Location)</option>
+                        }
+                    </select>
+                </div>
+                <div class="mb-2"><label class="form-label">Customer Email or ID <span class="text-danger">*</span></label><input name="ownerId" class="form-control" required placeholder="customer@mdms.local" /></div>
+                <div class="mb-2">
+                    <label class="form-label">Tariff Category</label>
+                    <select name="tariffCategory" class="form-select">
+                        <option value="Domestic LT-1">Domestic LT-1</option>
+                        <option value="Commercial LT-3">Commercial LT-3</option>
+                        <option value="Industrial HT-2">Industrial HT-2</option>
+                    </select>
+                </div>
+                <div class="mb-2"><label class="form-label">Installation Address <span class="text-danger">*</span></label><input name="address" class="form-control" required /></div>
+                <div class="mb-2"><label class="form-label">Initial Reading (kWh)</label><input name="initialReading" type="number" step="0.01" min="0" value="0" class="form-control" /></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm">Provision Meter</button>
+            </div>
+        </form>
     </div>
-    <div class="col-md-3">
-        <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
-            <option value="">All Statuses</option>
-            <option value="Active" selected="@(Model.SelectedStatus == "Active")">Active</option>
-            <option value="Inactive" selected="@(Model.SelectedStatus == "Inactive")">Inactive</option>
-        </select>
-    </div>
-    <div class="col-md-4">
-        <input name="q" value="@Model.Search" class="form-control form-control-sm" placeholder="Search meter ID or owner..." />
-    </div>
-    <div class="col-auto">
-        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
-    </div>
-</form>
+</div>
 
-<div class="table-responsive bg-body rounded shadow-sm border">
-    <table class="table table-hover align-middle mb-0">
-        <thead class="table-light">
-            <tr>
-                <th>Meter ID</th>
-                <th>Zone</th>
-                <th>Owner</th>
-                <th>Tariff</th>
-                <th>Last Reading</th>
-                <th>Status</th>
-                <th class="text-end">Action</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var m in Model.Meters)
-            {
-                <tr>
-                    <td class="font-monospace">@m.Id</td>
-                    <td class="fw-semibold">@m.ZoneName</td>
-                    <td>@m.OwnerName</td>
-                    <td class="small text-muted">@m.TariffCategory</td>
-                    <td>@m.LastReading.ToString("N2") kWh</td>
-                    <td><partial name="Partials/_StatusBadge" model="m.Status" /></td>
-                    <td class="text-end">
-                        <a asp-controller="Zone" asp-action="MeterDetails" asp-route-id="@m.Id" class="btn btn-sm btn-outline-primary">Details</a>
-                    </td>
-                </tr>
-            }
-        </tbody>
-    </table>
+<!-- Edit Meter Modal -->
+<div class="modal fade" id="editEnterpriseMeterModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form asp-controller="Enterprise" asp-action="UpdateMeter" method="post" class="modal-content">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="meterId" id="entEditMeterId" />
+            <div class="modal-header"><h5 class="modal-title">Edit Smart Meter</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="mb-2">
+                    <label class="form-label">Zone <span class="text-danger">*</span></label>
+                    <select name="zoneId" id="entEditMeterZone" class="form-select" required>
+                        @foreach (var z in Model.Zones)
+                        {
+                            <option value="@z.Id">@z.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="mb-2"><label class="form-label">Owner ID or Email <span class="text-danger">*</span></label><input name="ownerId" id="entEditMeterOwner" class="form-control" required /></div>
+                <div class="mb-2">
+                    <label class="form-label">Tariff Category</label>
+                    <select name="tariffCategory" id="entEditMeterTariff" class="form-select">
+                        <option value="Domestic LT-1">Domestic LT-1</option>
+                        <option value="Commercial LT-3">Commercial LT-3</option>
+                        <option value="Industrial HT-2">Industrial HT-2</option>
+                    </select>
+                </div>
+                <div class="mb-2"><label class="form-label">Address <span class="text-danger">*</span></label><input name="address" id="entEditMeterAddress" class="form-control" required /></div>
+                <div class="mb-2">
+                    <label class="form-label">Status</label>
+                    <select name="status" id="entEditMeterStatus" class="form-select">
+                        <option value="Active">Active</option>
+                        <option value="Inactive">Inactive</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm">Save Changes</button>
+            </div>
+        </form>
+    </div>
 </div>
 
 @section Scripts {
     <script>
-        const zChartData = @Html.Raw(JsonSerializer.Serialize(zoneTotals));
-        if (zChartData.length > 0) {
-            new Chart(document.getElementById('entMetersZoneChart'), {
-                type: 'bar',
-                data: {
-                    labels: zChartData.map(x => x.Zone),
-                    datasets: [{
-                        label: 'Cumulative Zone Consumption (kWh)',
-                        data: zChartData.map(x => x.TotalReading),
-                        backgroundColor: '#0d6efd'
-                    }]
-                }
+        document.getElementById('selectAllEntMeters')?.addEventListener('change', function () {
+            document.querySelectorAll('.ent-meter-chk').forEach(c => c.checked = this.checked);
+        });
+        function submitEntToggleMeter(id, verb) {
+            if (!confirm(verb + ' meter ' + id + '?')) return;
+            document.getElementById('entSingleToggleMeterId').value = id;
+            document.getElementById('entSingleToggleMeterForm').submit();
+        }
+        const entEditMeterModal = document.getElementById('editEnterpriseMeterModal');
+        if (entEditMeterModal) {
+            entEditMeterModal.addEventListener('show.bs.modal', e => {
+                const b = e.relatedTarget;
+                document.getElementById('entEditMeterId').value = b.getAttribute('data-meter-id') || '';
+                document.getElementById('entEditMeterZone').value = b.getAttribute('data-meter-zone') || '';
+                document.getElementById('entEditMeterOwner').value = b.getAttribute('data-meter-owner') || '';
+                document.getElementById('entEditMeterTariff').value = b.getAttribute('data-meter-tariff') || 'Domestic LT-1';
+                document.getElementById('entEditMeterAddress').value = b.getAttribute('data-meter-address') || '';
+                document.getElementById('entEditMeterStatus').value = b.getAttribute('data-meter-status') || 'Active';
             });
         }
     </script>

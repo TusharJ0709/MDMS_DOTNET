@@ -1,8 +1,37 @@
 @using MDMS.Web.Views.Shared
 @model MDMS.Web.ViewModels.EnterpriseAlertsViewModel
-@{ ViewData["Title"] = "Enterprise Alerts"; }
+@{
+    ViewData["Title"] = "Enterprise Alerts";
+    string SortUrl(string col)
+    {
+        var nextDir = string.Equals(Model.SortBy, col, StringComparison.OrdinalIgnoreCase) &&
+                      !string.Equals(Model.SortDir, "asc", StringComparison.OrdinalIgnoreCase)
+            ? "asc" : "desc";
+        return Url.Action("Alerts", new { zoneId = Model.SelectedZoneId, severity = Model.SelectedSeverity, status = Model.SelectedStatus, q = Model.Search, sortBy = col, sortDir = nextDir, page = 1 }) ?? "#";
+    }
+}
+
 <partial name="Partials/_PageHeader" model='new PageHeaderViewModel("Enterprise Alerts", "Organisation-wide alerts across all zones")' />
+
+@if (TempData["Success"] is string okMsg)
+{
+    <div class="alert alert-success alert-dismissible fade show">@okMsg<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+}
+@if (TempData["Error"] is string errMsg)
+{
+    <div class="alert alert-danger alert-dismissible fade show">@errMsg<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+}
+
+@if (!string.IsNullOrEmpty(Model.ErrorMessage))
+{
+    <partial name="Partials/_ErrorState" model='new ErrorStateViewModel(Model.ErrorMessage, Url.Action("Alerts"))' />
+    return;
+}
+
 <form method="get" class="row g-2 mb-3">
+    <div class="col-md-3">
+        <input name="q" value="@Model.Search" class="form-control form-control-sm" placeholder="Search meter ID or title..." />
+    </div>
     <div class="col-auto">
         <select name="zoneId" class="form-select form-select-sm" onchange="this.form.submit()">
             <option value="">All Zones</option>
@@ -16,10 +45,65 @@
             <option value="Warning" selected="@(Model.SelectedSeverity == "Warning")">Warning</option>
         </select>
     </div>
+    <div class="col-auto">
+        <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+            <option value="">All Statuses</option>
+            <option value="Open" selected="@(Model.SelectedStatus == "Open")">Open</option>
+            <option value="Acknowledged" selected="@(Model.SelectedStatus == "Acknowledged")">Acknowledged</option>
+            <option value="Resolved" selected="@(Model.SelectedStatus == "Resolved")">Resolved</option>
+        </select>
+    </div>
+    <div class="col-auto"><button type="submit" class="btn btn-outline-primary btn-sm">Filter</button></div>
+    <div class="col-auto"><a asp-action="Alerts" class="btn btn-outline-secondary btn-sm">Reset</a></div>
 </form>
+
 <div class="table-responsive bg-body rounded shadow-sm border">
     <table class="table table-hover align-middle mb-0">
-        <thead class="table-light"><tr><th>Alert ID</th><th>Zone</th><th>Meter</th><th>Title</th><th>Severity</th><th>Status</th></tr></thead>
-        <tbody>@foreach (var a in Model.Alerts) { <tr><td class="font-monospace">@a.Id</td><td>@a.ZoneName</td><td class="font-monospace">@a.MeterId</td><td>@a.Title</td><td><partial name="Partials/_StatusBadge" model="a.Severity" /></td><td><partial name="Partials/_StatusBadge" model="a.Status" /></td></tr> }</tbody>
+        <thead class="bg-body-secondary">
+            <tr>
+                <th>Alert ID</th>
+                <th><a class="text-decoration-none text-body" href="@SortUrl("zonename")">Zone &#8693;</a></th>
+                <th><a class="text-decoration-none text-body" href="@SortUrl("meterid")">Meter &#8693;</a></th>
+                <th>Title</th>
+                <th><a class="text-decoration-none text-body" href="@SortUrl("severity")">Severity &#8693;</a></th>
+                <th><a class="text-decoration-none text-body" href="@SortUrl("status")">Status &#8693;</a></th>
+                <th class="text-end">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var a in Model.Alerts)
+            {
+                <tr>
+                    <td class="font-monospace">@a.Id</td>
+                    <td>@a.ZoneName</td>
+                    <td class="font-monospace">@a.MeterId</td>
+                    <td>@a.Title</td>
+                    <td><partial name="Partials/_StatusBadge" model="a.Severity" /></td>
+                    <td><partial name="Partials/_StatusBadge" model="a.Status" /></td>
+                    <td class="text-end">
+                        @if (a.Status.Equals("Open", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <form asp-action="UpdateAlertStatus" method="post" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="alertId" value="@a.Id" />
+                                <input type="hidden" name="status" value="Acknowledged" />
+                                <button type="submit" class="btn btn-sm btn-outline-warning">Acknowledge</button>
+                            </form>
+                        }
+                        @if (!a.Status.Equals("Resolved", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <form asp-action="UpdateAlertStatus" method="post" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="alertId" value="@a.Id" />
+                                <input type="hidden" name="status" value="Resolved" />
+                                <button type="submit" class="btn btn-sm btn-outline-success">Resolve</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
     </table>
 </div>
+
+<partial name="Partials/_Pagination" model='new PaginationViewModel(Model.Page, Model.PageSize, Model.TotalCount, Model.TotalPages)' />

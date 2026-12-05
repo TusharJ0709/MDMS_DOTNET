@@ -1,151 +1,97 @@
-# MDMS — Meter Data Management System (Phase 1)
+# MDMS — Meter Data Management System (Phase 2)
 
-**MDMS (Meter Data Management System)** is a full-stack web application built for an electricity provider to manage smart meter assets, consumer accounts, consumption readings, monthly bills, and zone alerts across three operational roles: **End-User**, **Zone Admin**, and **Enterprise Admin**.
-
-> **Phase 1 Scope:** Navigable, read-only prototype backed by PostgreSQL and ASP.NET Core Web API (`GET` endpoints only). Real authentication, role-based access enforcement, and database write operations (`POST`/`PUT`/`PATCH`/`DELETE`) are deferred to Phase 2.
+**MDMS (Meter Data Management System)** is a full-stack, role- and zone-secured smart meter management platform built with **ASP.NET Core MVC (Razor Views)** on the Frontend and **ASP.NET Core Web API + EF Core + PostgreSQL + ASP.NET Core Identity + JWT** on the Backend.
 
 ---
 
 ## 1. Architecture & Repository Structure
 
-The solution separates the **ASP.NET Core MVC Frontend** from the **ASP.NET Core Web API Backend**, which follows Clean Architecture principles. The Frontend never connects directly to PostgreSQL or references `MDMS.Infrastructure`—all business data is retrieved via typed `HttpClient` services calling Backend `GET` endpoints.
+The Frontend (`MDMS.Web`) remains strictly separated from PostgreSQL and communicates with `MDMS.API` exclusively via typed `HttpClient` services (`MdmsApiClient`, `ZonesApiClient`) with `BearerTokenHandler` attaching the authenticated user's JWT Bearer token.
 
 ```text
-MDMS/
-├── MDMS.sln
-├── .gitignore
-├── README.md
-├── db.json                          # Source seed dataset for local development
+meter_dotnet/
+├── meter_dotnet.slnx
+├── db.json                          # Initial development seed dataset
 ├── Frontend/
-│   └── MDMS.Web/                    # ASP.NET Core MVC + Razor Views + Bootstrap 5 + Chart.js
-│       ├── Controllers/             # MVC page controllers & dev role switcher
-│       ├── DTOs/                    # API response contracts
-│       ├── Services/ApiClient/      # Typed HttpClient wrappers for MDMS.API
-│       ├── ViewModels/              # UI-specific ViewModels
-│       ├── Views/                   # Role views (EndUser, Zone, Enterprise, Account, Shared)
-│       └── wwwroot/                 # Static CSS, JS, and Bootstrap assets
+│   └── MDMS.Web/                    # ASP.NET Core MVC + Razor Views + Bootstrap 5 + Chart.js + Leaflet
 ├── Backend/
-│   ├── MDMS.Domain/                 # Core entities, enums, and domain rules (zero external dependencies)
-│   ├── MDMS.Application/            # Read use cases, DTOs, and service interfaces
-│   ├── MDMS.Infrastructure/         # EF Core ApplicationDbContext, Npgsql config, migrations, and DbSeeder
-│   └── MDMS.API/                    # Thin GET-only REST controllers, Swagger, and DI composition
+│   ├── MDMS.Domain/                 # Core entities & concurrency tokens
+│   ├── MDMS.Application/            # DTOs & service interfaces (Read, Command, CSV, Reports)
+│   ├── MDMS.Infrastructure/         # EF Core, PostgreSQL, Identity, JWT, SMTP, CSV, PDF, Repositories
+│   └── MDMS.API/                    # Authenticated & policy-protected REST API controllers
 └── Tests/
-    └── MDMS.Tests/                  # xUnit test project
+    └── MDMS.Tests/                  # xUnit unit & workflow tests
 ```
 
 ---
 
-## 2. Prerequisites
+## 2. Phase 2 Capabilities Implemented
 
-Ensure the following tools are installed on your machine before starting:
-
-* **.NET SDK 10.0** (Verify with `dotnet --version`)
-* **PostgreSQL 15+** running locally on default port `5432`
-* **pgAdmin** (optional, for inspecting `mdms_db` tables and seed rows)
-* **EF Core CLI Tool (`dotnet-ef`)**:
-  ```powershell
-  dotnet tool install --global dotnet-ef
-  # Or update if already installed:
-  dotnet tool update --global dotnet-ef
-  ```
-* **Git** (Verify with `git --version`)
+- **Authentication & Security:** ASP.NET Core Identity (`ApplicationUser` + roles `EnterpriseAdmin`, `ZoneAdmin`, `EndUser`), JWT Bearer authentication (`sub`, `identity_id`, `domain_user_id`, `role`, `zone_id`, `jti`), immediate rejection of deactivated accounts on token validation, Forgot Password & single-use Reset Password email links, Change Password, and Account Setup email links.
+- **Role & Resource/Zone Isolation:**
+  - **Enterprise Admin:** Manages zones (with latitude/longitude coordinates), assigns Zone Admins, manages administrator accounts/roles (no "Add Customer" action on Enterprise), views cross-zone meters/alerts/reports/audit logs, and configures enterprise defaults.
+  - **Zone Admin:** Restricted server-side to their assigned zone; creates/edits/deactivates customers and smart meters in their zone, manages zone alerts & thresholds, imports/exports CSV, and runs zone reports.
+  - **End-User:** Restricted server-side to their own profile, meters, bills (including Bill PDF download & payment), notifications (All/Unread, Mark as Read, Mark All as Read), and notification preferences.
+- **Server-Side Tables:** Pagination (`page`, `pageSize`, `totalCount`), allow-listed server-side sorting (`sortBy`, `sortDir`), and query-string search/filtering across Zones, Meters, Customers/Users, Bills, Alerts, and Audit Logs.
+- **CSV Import, Export & Bulk Deactivation:** Upload + row-level validation preview + downloadable error report CSV + transactional commit (all-or-nothing by default, with optional valid-rows-only import), formula-injection-safe CSV exports (`=`, `+`, `-`, `@`, `\t`, `\r` neutralized), and bulk deactivation with per-record outcomes.
+- **Reports, PDF & Enterprise Map:** API-derived `day` (24h), `week` (7d), `month` (W1–W5), and `year` (12m) consumption aggregations, CSV & PDF exports, Bill PDF generation from stored bill & daily breakdown records, and an interactive Enterprise Zone Map (Google Maps when `Maps:GoogleApiKey` is configured, with Leaflet/OpenStreetMap fallback).
 
 ---
 
-## 3. Database & Local Configuration
+## 3. Local Configuration & Secrets
 
-### Step 1: Create the PostgreSQL Database
-Open `pgAdmin` (or `psql`) and connect to your local PostgreSQL instance. Create an empty database named `mdms_db` (or `METER_management_dotnet_db` to match your connection string).
+Never commit real database passwords, JWT signing keys, or SMTP credentials. Configure them using `dotnet user-secrets` or environment variables:
 
-### Step 2: Configure Backend Connection String
-Create or update `Backend/MDMS.API/appsettings.Development.json` with your local PostgreSQL credentials (this file is ignored by Git—never commit real passwords):
-
-```json
-{
-  "ConnectionStrings": {
-    "DefaultConnection": "Host=localhost;Port=5432;Database=mdms_db;Username=postgres;Password=YOUR_LOCAL_PASSWORD"
-  },
-  "Logging": {
-    "LogLevel": {
-      "Default": "Information",
-      "Microsoft.AspNetCore": "Warning"
-    }
-  }
-}
-```
-
-### Step 3: Configure Frontend API Base URL
-Create or update `Frontend/MDMS.Web/appsettings.Development.json` so `MDMS.Web` points to the Backend API's local URL:
-
-```json
-{
-  "ApiSettings": {
-    "BaseUrl": "https://localhost:7001/"
-  },
-  "Logging": {
-    "LogLevel": {
-      "Default": "Information",
-      "Microsoft.AspNetCore": "Warning"
-    }
-  }
-}
-```
-
-*(Verify the port matches the `https://localhost:<port>` address printed when `MDMS.API` starts.)*
-
----
-
-## 4. Restore, Build, Migrate & Seed
-
-Run all commands below from the repository root (`MDMS/`):
-
-### 1. Restore NuGet Packages & Build Solution
+### Backend (`Backend/MDMS.API`)
 ```powershell
-dotnet restore
-dotnet build MDMS.sln
+dotnet user-secrets --project Backend/MDMS.API set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=mdms_db;Username=postgres;Password=YOUR_PASSWORD"
+dotnet user-secrets --project Backend/MDMS.API set "Jwt:Key" "REPLACE_WITH_A_STRONG_KEY_AT_LEAST_32_CHARS"
+dotnet user-secrets --project Backend/MDMS.API set "Jwt:Issuer" "MDMS.API"
+dotnet user-secrets --project Backend/MDMS.API set "Jwt:Audience" "MDMS.Web"
+dotnet user-secrets --project Backend/MDMS.API set "Jwt:ExpiryMinutes" "60"
+dotnet user-secrets --project Backend/MDMS.API set "Frontend:BaseUrl" "http://localhost:5095"
 ```
 
-### 2. Apply EF Core Migrations to PostgreSQL
+Optional SMTP & Maps settings:
+- `Smtp:Host`, `Smtp:Port`, `Smtp:Sender`, `Smtp:EnableSsl`, `Smtp:Username`, `Smtp:Password` (for local `smtp4dev` Docker container: `Host=localhost`, `Port=2525`, `EnableSsl=false`, `Sender=noreply@mdms.local`, Web UI at `http://localhost:3001`; if `Smtp:Host` is omitted, emails are safely simulated without logging tokens/secrets).
+- `Maps:GoogleApiKey` in `Frontend/MDMS.Web` (if omitted, the Enterprise map uses Leaflet/OpenStreetMap automatically).
+
+### Frontend (`Frontend/MDMS.Web`)
+Ensure `ApiSettings:BaseUrl` points to the running `MDMS.API` URL (e.g. `http://localhost:5084/` or `https://localhost:7146/`).
+
+---
+
+## 4. Migrations, Seed Accounts & Running
+
+### Apply EF Core Migrations
 ```powershell
 dotnet ef database update --project Backend/MDMS.Infrastructure/MDMS.Infrastructure.csproj --startup-project Backend/MDMS.API/MDMS.API.csproj
 ```
 
-*(If creating a new migration after entity changes:)*
-```powershell
-dotnet ef migrations add <MigrationName> --project Backend/MDMS.Infrastructure/MDMS.Infrastructure.csproj --startup-project Backend/MDMS.API/MDMS.API.csproj
-```
+*(In Development mode, `MDMS.API` also runs `MigrateAsync()`, `DbSeeder.SeedAsync()`, and `IdentityDataSeeder.SeedAsync()` automatically on startup.)*
 
-### 3. Seed Development Data
-Place `db.json` at the repository root. When `MDMS.API` starts in Development mode, `DbSeeder.SeedAsync` automatically populates empty tables with repeatable seed data (4+ zones, 1 admin per zone, 48+ customers, meters, 12 months of bills per customer, daily/hourly readings, 20+ alerts, 15+ notifications, and 30+ audit logs).
+### Development Seed Accounts (Password: `Pass@1234`)
+- **Enterprise Admin:** `enterprise@mdms.local`
+- **Zone Admin:** `zoneadmin@mdms.local`
+- **End-User:** `customer@mdms.local`
 
----
-
-## 5. Running Both Applications
-
-The Backend API and MVC Frontend run as two independent processes. Open two terminals at the repository root:
-
-### Terminal 1 — Start the Backend API
+### Run Backend & Frontend
+Terminal 1:
 ```powershell
 dotnet run --project Backend/MDMS.API
 ```
-* **API Base URL:** Check terminal output (e.g., `https://localhost:7001` or `http://localhost:5000`)
-* **Swagger UI:** `<API_BASE_URL>/swagger` (e.g., `https://localhost:7001/swagger`)
-
-### Terminal 2 — Start the MVC Frontend
+Terminal 2:
 ```powershell
 dotnet run --project Frontend/MDMS.Web
 ```
-* **Frontend URL:** Check terminal output (e.g., `https://localhost:7002` or `http://localhost:5001`)
+
+### Run Tests
+```powershell
+dotnet test Tests/MDMS.Tests/MDMS.Tests.csproj
+```
 
 ---
 
-## 6. Navigating Role Previews & Phase 1 Boundaries
-
-* **Temporary Role Switcher:** Use the Role dropdown in the top header to switch between **End-User**, **Zone Admin**, and **Enterprise Admin** areas.
-* **Read-Only Behavior:** All tables, cards, and Chart.js visualizations load live PostgreSQL data via Backend `GET` endpoints. Forms validate user input locally, and write actions (`Create`/`Edit`/`Delete`/`Pay`) are disabled or show Phase 2 preview confirmations without modifying database records.
-* **Error Handling Verification:** Stopping Terminal 1 (`MDMS.API`) while browsing `MDMS.Web` displays a controlled error alert with a retry option rather than an unhandled stack trace.
-
----
-
-### Quick Tip Before Pushing to GitHub
-Run `git status` after creating `.gitignore` to verify that `bin/`, `obj/`, and `appsettings.Development.json` are not staged or tracked.
+## 5. Known Phase 2 Boundaries
+- Tariff calculation, automatic bill generation, live meter telemetry ingestion, automated threshold alert generation, RabbitMQ/Worker Services, and SignalR live dashboards belong to Phase 3.
+- SMS notifications remain simulated in Phase 2 when no SMS provider is configured.

@@ -6,19 +6,22 @@
         <div class="card shadow-sm">
             <div class="card-body p-4">
                 <h3 class="fw-bold mb-1">Sign in to MDMS</h3>
-                <p class="text-muted small mb-4">Phase 1 UI Prototype — enter any valid credentials or use a dev role shortcut below.</p>
+                <p class="text-muted small mb-4">Authenticated access for Enterprise Admins, Zone Admins, and Consumers.</p>
+
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small" role="alert"></div>
 
                 <form asp-action="Login" method="post" novalidate>
+                    @Html.AntiForgeryToken()
                     <div class="mb-3">
                         <label asp-for="Email" class="form-label">Email Address <span class="text-danger">*</span></label>
-                        <input asp-for="Email" class="form-control" placeholder="name@example.com" />
+                        <input asp-for="Email" class="form-control" placeholder="name@example.com" autocomplete="username" />
                         <span asp-validation-for="Email" class="text-danger small"></span>
                     </div>
 
                     <div class="mb-3">
                         <label asp-for="Password" class="form-label">Password <span class="text-danger">*</span></label>
                         <div class="input-group">
-                            <input asp-for="Password" id="loginPassword" class="form-control" placeholder="Enter password" />
+                            <input asp-for="Password" id="loginPassword" class="form-control" placeholder="Enter password" autocomplete="current-password" />
                             <button type="button" class="btn btn-outline-secondary" onclick="togglePwd('loginPassword', this)">Show</button>
                         </div>
                         <span asp-validation-for="Password" class="text-danger small"></span>
@@ -36,11 +39,11 @@
                 </form>
 
                 <hr class="my-4" />
-                <div class="small text-muted mb-2 fw-semibold">Temporary Development Role Links:</div>
-                <div class="d-flex gap-2 flex-wrap">
-                    <a asp-controller="RoleSwitcher" asp-action="Switch" asp-route-role="EndUser" class="btn btn-sm btn-outline-primary">Preview End-User</a>
-                    <a asp-controller="RoleSwitcher" asp-action="Switch" asp-route-role="ZoneAdmin" class="btn btn-sm btn-outline-primary">Preview Zone Admin</a>
-                    <a asp-controller="RoleSwitcher" asp-action="Switch" asp-route-role="EnterpriseAdmin" class="btn btn-sm btn-outline-primary">Preview Enterprise</a>
+                <div class="small text-muted">
+                    <div class="fw-semibold mb-1">Development Seed Accounts (Password: <code>Pass@1234</code>):</div>
+                    <div>Enterprise Admin: <code>enterprise@mdms.local</code></div>
+                    <div>Zone Admin: <code>zoneadmin@mdms.local</code></div>
+                    <div>End-User: <code>customer@mdms.local</code></div>
                 </div>
             </div>
         </div>

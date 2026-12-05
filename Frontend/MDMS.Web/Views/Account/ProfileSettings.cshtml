@@ -1,10 +1,14 @@
 @model MDMS.Web.ViewModels.Account.ProfileSettingsViewModel
 @{ ViewData["Title"] = "Profile & Settings"; }
-<partial name="Partials/_PageHeader" model='new MDMS.Web.Views.Shared.PageHeaderViewModel("Profile & Settings", "Shared account configuration across all user roles")' />
+<partial name="Partials/_PageHeader" model='new MDMS.Web.Views.Shared.PageHeaderViewModel("Profile & Settings", "Manage your personal details, password, and notification preferences")' />
 
-@if (!string.IsNullOrEmpty(Model.StatusMessage))
+@if (TempData["Success"] is string okMsg)
 {
-    <div class="alert alert-info">@Model.StatusMessage</div>
+    <div class="alert alert-success alert-dismissible fade show">@okMsg<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+}
+@if (TempData["Error"] is string errMsg)
+{
+    <div class="alert alert-danger alert-dismissible fade show">@errMsg<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
 }
 @if (!string.IsNullOrEmpty(Model.ErrorMessage))
 {
@@ -17,59 +21,71 @@
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabNotifications" type="button">Notifications</button></li>
 </ul>
 
-<form asp-action="ProfileSettings" method="post" class="card shadow-sm p-4">
-    <div class="tab-content">
-        <div class="tab-pane fade show active" id="tabProfile">
+<div class="tab-content">
+    <div class="tab-pane fade show active" id="tabProfile">
+        <form asp-controller="Account" asp-action="UpdateProfile" method="post" class="card shadow-sm p-4">
+            @Html.AntiForgeryToken()
             <div class="row g-3">
                 <div class="col-md-6">
-                    <label asp-for="Name" class="form-label">Full Name</label>
-                    <input asp-for="Name" class="form-control" required />
+                    <label class="form-label">Full Name <span class="text-danger">*</span></label>
+                    <input name="name" value="@Model.Name" class="form-control" required />
                 </div>
                 <div class="col-md-6">
-                    <label asp-for="Email" class="form-label">Email</label>
-                    <input asp-for="Email" type="email" class="form-control" required />
+                    <label class="form-label">Email</label>
+                    <input value="@Model.Email" type="email" class="form-control" readonly />
                 </div>
                 <div class="col-md-6">
-                    <label asp-for="Phone" class="form-label">Phone</label>
-                    <input asp-for="Phone" class="form-control" />
+                    <label class="form-label">Phone</label>
+                    <input name="phone" value="@Model.Phone" class="form-control" />
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label">Active Preview Role</label>
-                    <input value="@Model.Role" class="form-control" readonly />
+                    <label class="form-label">Role &amp; Scope</label>
+                    <input value="@(string.IsNullOrWhiteSpace(Model.ZoneName) ? Model.Role : $"{Model.Role} ({Model.ZoneName})")" class="form-control" readonly />
                 </div>
             </div>
-        </div>
+            <div class="mt-4 pt-3 border-top">
+                <button type="submit" class="btn btn-primary btn-sm">Save Profile Details</button>
+            </div>
+        </form>
+    </div>
 
-        <div class="tab-pane fade" id="tabSecurity">
+    <div class="tab-pane fade" id="tabSecurity">
+        <form asp-controller="Account" asp-action="ChangePassword" method="post" class="card shadow-sm p-4">
+            @Html.AntiForgeryToken()
             <div class="row g-3">
                 <div class="col-md-4">
-                    <label class="form-label">Current Password</label>
-                    <input type="password" class="form-control" placeholder="••••••••" />
+                    <label class="form-label">Current Password <span class="text-danger">*</span></label>
+                    <input name="currentPassword" type="password" class="form-control" required placeholder="Current password" />
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label">New Password</label>
-                    <input type="password" class="form-control" placeholder="Min 8 characters" />
+                    <label class="form-label">New Password <span class="text-danger">*</span></label>
+                    <input name="newPassword" type="password" minlength="8" class="form-control" required placeholder="Min 8 chars, upper/lower/digit/symbol" />
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label">Confirm New Password</label>
-                    <input type="password" class="form-control" placeholder="Re-enter new password" />
+                    <label class="form-label">Confirm New Password <span class="text-danger">*</span></label>
+                    <input name="confirmPassword" type="password" minlength="8" class="form-control" required placeholder="Re-enter new password" />
                 </div>
             </div>
-        </div>
+            <div class="mt-4 pt-3 border-top">
+                <button type="submit" class="btn btn-primary btn-sm">Update Password</button>
+            </div>
+        </form>
+    </div>
 
-        <div class="tab-pane fade" id="tabNotifications">
+    <div class="tab-pane fade" id="tabNotifications">
+        <form asp-controller="Account" asp-action="SaveNotificationPreferences" method="post" class="card shadow-sm p-4">
+            @Html.AntiForgeryToken()
             <div class="form-check form-switch mb-2">
-                <input asp-for="EmailEnabled" class="form-check-input" />
-                <label asp-for="EmailEnabled" class="form-check-label">Email Notifications (Bills, Alerts &amp; Summaries)</label>
+                <input name="emailEnabled" value="true" type="checkbox" class="form-check-input" id="prefEmail" checked="@Model.EmailEnabled" />
+                <label for="prefEmail" class="form-check-label">Email Notifications (Bills, Alerts &amp; Summaries)</label>
             </div>
-            <div class="form-check form-switch">
-                <input asp-for="SmsEnabled" class="form-check-input" />
-                <label asp-for="SmsEnabled" class="form-check-label">SMS Notifications (Overdue Bills &amp; Critical Outages)</label>
+            <div class="form-check form-switch mb-2">
+                <input name="smsEnabled" value="true" type="checkbox" class="form-check-input" id="prefSms" checked="@Model.SmsEnabled" />
+                <label for="prefSms" class="form-check-label">SMS Notifications (Simulated in Phase 2 — no SMS gateway configured)</label>
             </div>
-        </div>
+            <div class="mt-4 pt-3 border-top">
+                <button type="submit" class="btn btn-primary btn-sm">Save Notification Preferences</button>
+            </div>
+        </form>
     </div>
-
-    <div class="mt-4 pt-3 border-top">
-        <button type="submit" class="btn btn-primary btn-sm">Save Preferences (Preview)</button>
-    </div>
-</form>
+</div>

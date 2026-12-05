@@ -2,11 +2,49 @@
 @model MDMS.Web.ViewModels.EndUserAlertsViewModel
 @{ ViewData["Title"] = "Alerts & Notifications"; }
 
-<partial name="Partials/_PageHeader" model='new PageHeaderViewModel("Alerts & Notifications", "Billing, payment and consumption notifications")' />
+<partial name="Partials/_PageHeader" model='new PageHeaderViewModel("Alerts & Notifications", "Persisted billing, payment and consumption notifications")' />
 
-<div class="btn-group btn-group-sm mb-3">
-    <a asp-action="Alerts" asp-route-unreadOnly="false" class="btn btn-outline-primary @(!Model.UnreadOnly ? "active" : "")">All</a>
-    <a asp-action="Alerts" asp-route-unreadOnly="true" class="btn btn-outline-primary @(Model.UnreadOnly ? "active" : "")">Unread</a>
+@if (TempData["Success"] is string okMsg)
+{
+    <div class="alert alert-success alert-dismissible fade show">@okMsg<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+}
+@if (TempData["Error"] is string errMsg)
+{
+    <div class="alert alert-danger alert-dismissible fade show">@errMsg<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+}
+
+@if (!string.IsNullOrEmpty(Model.ErrorMessage))
+{
+    <partial name="Partials/_ErrorState" model='new ErrorStateViewModel(Model.ErrorMessage, Url.Action("Alerts"))' />
+    return;
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <div class="btn-group btn-group-sm">
+            <a asp-action="Alerts" asp-route-unreadOnly="false" asp-route-q="@Model.Search" class="btn btn-outline-primary @(!Model.UnreadOnly ? "active" : "")">All</a>
+            <a asp-action="Alerts" asp-route-unreadOnly="true" asp-route-q="@Model.Search" class="btn btn-outline-primary @(Model.UnreadOnly ? "active" : "")">Unread</a>
+        </div>
+        <form method="get" class="d-flex gap-2">
+            <input type="hidden" name="unreadOnly" value="@Model.UnreadOnly.ToString().ToLowerInvariant()" />
+            <input name="q" value="@Model.Search" class="form-control form-control-sm" placeholder="Search notifications..." />
+            <button type="submit" class="btn btn-outline-primary btn-sm">Search</button>
+            @if (!string.IsNullOrWhiteSpace(Model.Search))
+            {
+                <a asp-action="Alerts" asp-route-unreadOnly="@Model.UnreadOnly" class="btn btn-outline-secondary btn-sm">Reset</a>
+            }
+        </form>
+    </div>
+
+    @if (Model.HasUnread || Model.Notifications.Any(n => !n.Read))
+    {
+        <form asp-action="MarkAllNotificationsRead" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="unreadOnly" value="@Model.UnreadOnly" />
+            <input type="hidden" name="q" value="@Model.Search" />
+            <button type="submit" class="btn btn-sm btn-outline-success">Mark All as Read</button>
+        </form>
+    }
 </div>
 
 @if (!Model.Notifications.Any())
@@ -18,13 +56,26 @@ else
     <div class="list-group shadow-sm">
         @foreach (var n in Model.Notifications)
         {
-            <div class="list-group-item d-flex justify-content-between align-items-start @(!n.Read ? "border-start border-4 border-primary bg-primary-subtle bg-opacity-10" : "")">
+            <div class="list-group-item d-flex justify-content-between align-items-start gap-3 @(!n.Read ? "border-start border-4 border-primary bg-primary-subtle bg-opacity-10" : "")">
                 <div>
                     <div class="fw-bold">@n.Title @if (!n.Read) { <span class="badge bg-primary ms-1">New</span> }</div>
                     <p class="mb-1 small">@n.Message</p>
                     <small class="text-muted">@n.Type &bull; @n.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</small>
                 </div>
+                @if (!n.Read)
+                {
+                    <form asp-action="MarkNotificationRead" method="post" class="flex-shrink-0">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@n.Id" />
+                        <input type="hidden" name="unreadOnly" value="@Model.UnreadOnly" />
+                        <input type="hidden" name="q" value="@Model.Search" />
+                        <input type="hidden" name="page" value="@Model.Page" />
+                        <button type="submit" class="btn btn-sm btn-outline-primary">Mark as Read</button>
+                    </form>
+                }
             </div>
         }
     </div>
+
+    <partial name="Partials/_Pagination" model='new PaginationViewModel(Model.Page, Model.PageSize, Model.TotalCount, Model.TotalPages)' />
 }

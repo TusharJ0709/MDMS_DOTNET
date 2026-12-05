@@ -3,31 +3,63 @@
 @model MDMS.Web.ViewModels.ZoneReportsViewModel
 @{ ViewData["Title"] = "Zone Reports & Analytics"; }
 
-<partial name="Partials/_PageHeader" model='new PageHeaderViewModel($"Reports & Analytics — {Model.ZoneName}", "Zone energy usage trend and summary")' />
+<partial name="Partials/_PageHeader" model='new PageHeaderViewModel($"Reports & Analytics — {Model.ZoneName}", "Zone & meter consumption summaries, aggregation charts, CSV and PDF exports")' />
+
+@if (TempData["Error"] is string errMsg)
+{
+    <div class="alert alert-danger alert-dismissible fade show">@errMsg<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+}
 
 <form method="get" class="row g-2 align-items-end mb-4">
     <div class="col-md-3">
-        <label class="form-label small">Meter</label>
+        <label class="form-label small">Scope / Meter</label>
         <select name="meterId" class="form-select form-select-sm">
+            <option value="">All Zone Meters (Summary)</option>
             @foreach (var m in Model.Meters) { <option value="@m.Id" selected="@(m.Id == Model.SelectedMeterId)">@m.Id — @m.OwnerName</option> }
+        </select>
+    </div>
+    <div class="col-md-2">
+        <label class="form-label small">Aggregation</label>
+        <select name="period" class="form-select form-select-sm">
+            <option value="day" selected="@(Model.SelectedPeriod == "day")">Day (24h)</option>
+            <option value="week" selected="@(Model.SelectedPeriod == "week")">Week (7d)</option>
+            <option value="month" selected="@(Model.SelectedPeriod == "month")">Month (W1–W5)</option>
+            <option value="year" selected="@(Model.SelectedPeriod == "year")">Year (12m)</option>
         </select>
     </div>
     <div class="col-md-2"><label class="form-label small">From</label><input type="date" name="from" value="@Model.FromDate?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" /></div>
     <div class="col-md-2"><label class="form-label small">To</label><input type="date" name="to" value="@Model.ToDate?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" /></div>
-    <div class="col-auto">
+    <div class="col-auto d-flex gap-2">
         <button type="submit" class="btn btn-primary btn-sm">Generate Report</button>
+        <a asp-action="ExportConsumptionReport" asp-route-meterId="@Model.SelectedMeterId" asp-route-period="@Model.SelectedPeriod" asp-route-from="@Model.FromDate?.ToString("yyyy-MM-dd")" asp-route-to="@Model.ToDate?.ToString("yyyy-MM-dd")" asp-route-format="csv" class="btn btn-outline-secondary btn-sm">CSV</a>
+        <a asp-action="ExportConsumptionReport" asp-route-meterId="@Model.SelectedMeterId" asp-route-period="@Model.SelectedPeriod" asp-route-from="@Model.FromDate?.ToString("yyyy-MM-dd")" asp-route-to="@Model.ToDate?.ToString("yyyy-MM-dd")" asp-route-format="pdf" class="btn btn-outline-danger btn-sm">PDF</a>
     </div>
 </form>
 
-@if (Model.Readings is not null && Model.Readings.DailyReadings.Any())
+@if (Model.Report is not null)
 {
-    <div class="card shadow-sm p-3 mb-4"><canvas id="zoneReportChart" height="90"></canvas></div>
+    <div class="row g-3 mb-3">
+        <div class="col-md-4"><partial name="Partials/_StatCard" model='new StatCardViewModel("Total Consumption", $"{Model.Report.TotalConsumptionKwh:N2} kWh", $"{Model.Report.FromDate:dd MMM} – {Model.Report.ToDate:dd MMM yyyy}")' /></div>
+        <div class="col-md-4"><partial name="Partials/_StatCard" model='new StatCardViewModel("Average per Bucket", $"{Model.Report.AverageConsumptionKwh:N2} kWh", $"Aggregation: {Model.SelectedPeriod.ToUpperInvariant()}")' /></div>
+        <div class="col-md-4"><partial name="Partials/_StatCard" model='new StatCardViewModel("Meters in Scope", (string.IsNullOrEmpty(Model.SelectedMeterId) ? Model.Meters.Count.ToString() : "1"), Model.SelectedMeterId ?? Model.ZoneName)' /></div>
+    </div>
+
+    <div class="card shadow-sm p-3 mb-4">
+        <canvas id="zoneReportChart" height="90"></canvas>
+    </div>
+
     @section Scripts {
         <script>
-            const rData = @Html.Raw(JsonSerializer.Serialize(Model.Readings.DailyReadings.Take(15).Reverse()));
+            const rData = @Html.Raw(JsonSerializer.Serialize(Model.Report.Series));
             new Chart(document.getElementById('zoneReportChart'), {
                 type: 'line',
-                data: { labels: rData.map(x => x.Date), datasets: [{ label: 'Consumption (kWh)', data: rData.map(x => x.Difference), borderColor: '#0d6efd', tension: 0.3 }] }
+                data: {
+                    labels: rData.map(x => x.Label),
+                    datasets: [
+                        { label: 'Current Period (kWh)', data: rData.map(x => x.Value), borderColor: '#0d6efd', tension: 0.3 },
+                        { label: 'Previous Period (kWh)', data: rData.map(x => x.PreviousValue), borderColor: '#6c757d', borderDash: [5, 5], tension: 0.3 }
+                    ]
+                }
             });
         </script>
     }

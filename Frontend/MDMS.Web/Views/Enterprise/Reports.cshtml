@@ -2,18 +2,79 @@
 @using MDMS.Web.Views.Shared
 @model MDMS.Web.ViewModels.EnterpriseReportsViewModel
 @{ ViewData["Title"] = "Enterprise Reports & Analytics"; }
-<partial name="Partials/_PageHeader" model='new PageHeaderViewModel("Cross-Zone Reports & Analytics", "Grouped consumption comparison across zones")' />
-<div class="card shadow-sm p-3"><canvas id="entCompareChart" height="95"></canvas></div>
+
+<partial name="Partials/_PageHeader" model='new PageHeaderViewModel("Cross-Zone Reports & Analytics", "API-derived consumption aggregation, zone comparison, CSV and PDF exports")' />
+
+@if (TempData["Error"] is string errMsg)
+{
+    <div class="alert alert-danger alert-dismissible fade show">@errMsg<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+}
+
+<form method="get" class="row g-2 align-items-end mb-4">
+    <div class="col-md-3">
+        <label class="form-label small">Zone</label>
+        <select name="zoneId" class="form-select form-select-sm">
+            <option value="">All Zones (Organisation)</option>
+            @foreach (var z in Model.Zones)
+            {
+                <option value="@z.Id" selected="@(Model.SelectedZoneId == z.Id)">@z.Name</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-2">
+        <label class="form-label small">Aggregation</label>
+        <select name="period" class="form-select form-select-sm">
+            <option value="day" selected="@(Model.SelectedPeriod == "day")">Day (24h)</option>
+            <option value="week" selected="@(Model.SelectedPeriod == "week")">Week (7d)</option>
+            <option value="month" selected="@(Model.SelectedPeriod == "month")">Month (W1–W5)</option>
+            <option value="year" selected="@(Model.SelectedPeriod == "year")">Year (12m)</option>
+        </select>
+    </div>
+    <div class="col-md-2"><label class="form-label small">From</label><input type="date" name="from" value="@Model.FromDate?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" /></div>
+    <div class="col-md-2"><label class="form-label small">To</label><input type="date" name="to" value="@Model.ToDate?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" /></div>
+    <div class="col-auto d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+        <a asp-action="ExportConsumptionReport" asp-route-zoneId="@Model.SelectedZoneId" asp-route-period="@Model.SelectedPeriod" asp-route-from="@Model.FromDate?.ToString("yyyy-MM-dd")" asp-route-to="@Model.ToDate?.ToString("yyyy-MM-dd")" asp-route-format="csv" class="btn btn-outline-secondary btn-sm">CSV</a>
+        <a asp-action="ExportConsumptionReport" asp-route-zoneId="@Model.SelectedZoneId" asp-route-period="@Model.SelectedPeriod" asp-route-from="@Model.FromDate?.ToString("yyyy-MM-dd")" asp-route-to="@Model.ToDate?.ToString("yyyy-MM-dd")" asp-route-format="pdf" class="btn btn-outline-danger btn-sm">PDF</a>
+    </div>
+</form>
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card shadow-sm p-3 h-100">
+            <div class="fw-bold small mb-2">Consumption Trend (@Model.SelectedPeriod.ToUpperInvariant())</div>
+            <canvas id="entTrendChart" height="120"></canvas>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card shadow-sm p-3 h-100">
+            <div class="fw-bold small mb-2">Average Meter Reading by Zone (kWh)</div>
+            <canvas id="entCompareChart" height="120"></canvas>
+        </div>
+    </div>
+</div>
+
 @section Scripts {
     <script>
+        const trendSeries = @Html.Raw(JsonSerializer.Serialize(Model.Report?.Series ?? []));
+        new Chart(document.getElementById('entTrendChart'), {
+            type: 'line',
+            data: {
+                labels: trendSeries.map(x => x.Label),
+                datasets: [
+                    { label: 'Current Period (kWh)', data: trendSeries.map(x => x.Value), borderColor: '#0d6efd', tension: 0.3 },
+                    { label: 'Previous Period (kWh)', data: trendSeries.map(x => x.PreviousValue), borderColor: '#adb5bd', borderDash: [5, 5], tension: 0.3 }
+                ]
+            }
+        });
+
         const cData = @Html.Raw(JsonSerializer.Serialize(Model.ZoneComparison));
         new Chart(document.getElementById('entCompareChart'), {
             type: 'bar',
             data: {
                 labels: cData.map(x => x.Period),
                 datasets: [
-                    { label: 'Current Period (kWh)', data: cData.map(x => x.Value), backgroundColor: '#0d6efd' },
-                    { label: 'Previous Period (kWh)', data: cData.map(x => +(x.Value * 0.91).toFixed(2)), backgroundColor: '#adb5bd' }
+                    { label: 'Average Usage (kWh)', data: cData.map(x => x.Value), backgroundColor: '#198754' }
                 ]
             }
         });

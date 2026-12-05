@@ -48,7 +48,7 @@ public static class DbSeeder
                    ?? throw new InvalidOperationException("db.json is empty.");
 
         db.Zones.AddRange(data.Zones);
-        db.Users.AddRange(data.Users);
+        db.AppUsers.AddRange(data.Users);
         db.Meters.AddRange(data.Meters);
         db.Bills.AddRange(data.Bills);
         db.BillDays.AddRange(data.BillDays);

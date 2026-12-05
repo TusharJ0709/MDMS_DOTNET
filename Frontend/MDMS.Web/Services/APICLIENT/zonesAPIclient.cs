@@ -3,14 +3,9 @@ using MDMS.Web.DTOs;
 
 namespace MDMS.Web.Services.ApiClient;
 
-public sealed class ZonesApiClient
+public sealed class ZonesApiClient(HttpClient http)
 {
-    private readonly HttpClient _http;
-
-    public ZonesApiClient(IHttpClientFactory factory)
-    {
-        _http = factory.CreateClient("MDMS.API");
-    }
+    private readonly HttpClient _http = http;
 
     public Task<List<ZoneDto>?> GetZonesAsync(CancellationToken cancellationToken = default)
     {

@@ -13,8 +13,8 @@ public sealed class DashboardReadService(ApplicationDbContext db) : IDashboardRe
     {
         // Default to the first seeded end-user when no userId is passed in Phase 1 preview
         var user = !string.IsNullOrWhiteSpace(userId)
-            ? await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId.Trim(), cancellationToken)
-            : await db.Users.AsNoTracking().OrderBy(u => u.Id).FirstOrDefaultAsync(u => u.Role == "end-user", cancellationToken);
+            ? await db.AppUsers.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId.Trim(), cancellationToken)
+            : await db.AppUsers.AsNoTracking().OrderBy(u => u.Id).FirstOrDefaultAsync(u => u.Role == "end-user", cancellationToken);
 
         if (user is null)
             return null;

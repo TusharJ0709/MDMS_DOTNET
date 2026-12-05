@@ -1,9 +1,11 @@
 using MDMS.Web.Services.ApiClient;
 using MDMS.Web.ViewModels;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MDMS.Web.Controllers;
 
+[Authorize(Roles = "EndUser")]
 public sealed class EndUserController(MdmsApiClient api) : Controller
 {
     private const string OfflineMsg = "Backend API is unavailable. Start MDMS.API and click Retry.";
@@ -23,13 +25,42 @@ public sealed class EndUserController(MdmsApiClient api) : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> Bills(string? status, CancellationToken ct)
+    public async Task<IActionResult> Bills(
+        string? status,
+        string? month,
+        string? q,
+        string? sortBy,
+        string? sortDir,
+        int page = 1,
+        int pageSize = 10,
+        CancellationToken ct = default)
     {
         try
         {
             var dash = await api.GetEndUserDashboardAsync(ct: ct);
-            var bills = await api.GetBillsAsync(userId: dash?.CustomerId, status: status, ct: ct);
-            return View(new EndUserBillsViewModel { Bills = bills, SelectedStatus = status });
+            var paged = await api.GetBillsPagedAsync(
+                userId: dash?.CustomerId,
+                status: status,
+                month: month,
+                q: q,
+                sortBy: sortBy,
+                sortDir: sortDir,
+                page: page,
+                pageSize: pageSize,
+                ct: ct);
+
+            return View(new EndUserBillsViewModel
+            {
+                Bills = paged?.Items ?? [],
+                SelectedStatus = status,
+                Month = month,
+                Search = q,
+                SortBy = sortBy,
+                SortDir = sortDir,
+                Page = paged?.Page ?? page,
+                PageSize = paged?.PageSize ?? pageSize,
+                TotalCount = paged?.TotalCount ?? 0
+            });
         }
         catch (HttpRequestException)
         {
@@ -52,25 +83,63 @@ public sealed class EndUserController(MdmsApiClient api) : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> MeterData(string? meterId, string range = "month", DateOnly? from = null, DateOnly? to = null, CancellationToken ct = default)
+    public async Task<IActionResult> DownloadBillPdf(string id, CancellationToken ct)
+    {
+        try
+        {
+            var (bytes, fileName) = await api.DownloadBillPdfAsync(id, ct);
+            if (bytes is null)
+            {
+                TempData["Error"] = "Could not download bill PDF.";
+                return RedirectToAction(nameof(BillDetails), new { id });
+            }
+            return File(bytes, "application/pdf", fileName);
+        }
+        catch (HttpRequestException)
+        {
+            TempData["Error"] = OfflineMsg;
+            return RedirectToAction(nameof(BillDetails), new { id });
+        }
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> MeterData(
+        string? meterId,
+        string range = "month",
+        DateOnly? from = null,
+        DateOnly? to = null,
+        string? sortBy = null,
+        string? sortDir = null,
+        int page = 1,
+        int pageSize = 10,
+        CancellationToken ct = default)
     {
         try
         {
             var dash = await api.GetEndUserDashboardAsync(ct: ct);
             var meters = dash is not null ? await api.GetMetersAsync(ownerId: dash.CustomerId, ct: ct) : [];
             var activeMeterId = !string.IsNullOrWhiteSpace(meterId) ? meterId : meters.FirstOrDefault()?.Id ?? string.Empty;
-            var readings = !string.IsNullOrWhiteSpace(activeMeterId)
-                ? await api.GetMeterReadingsAsync(activeMeterId, from, to, ct)
+            var pagedReadings = !string.IsNullOrWhiteSpace(activeMeterId)
+                ? await api.GetMeterDailyReadingsPagedAsync(activeMeterId, from, to, sortBy, sortDir, page, pageSize, ct)
+                : null;
+            var report = !string.IsNullOrWhiteSpace(activeMeterId)
+                ? await api.GetConsumptionReportAsync("meter", range, null, activeMeterId, from, to, ct)
                 : null;
 
             return View(new EndUserMeterDataViewModel
             {
                 MeterId = activeMeterId,
                 AvailableMeters = meters,
-                Readings = readings,
+                DailyReadings = pagedReadings?.Items ?? [],
+                Report = report,
                 SelectedRange = range,
                 FromDate = from,
-                ToDate = to
+                ToDate = to,
+                SortBy = sortBy,
+                SortDir = sortDir,
+                Page = pagedReadings?.Page ?? page,
+                PageSize = pagedReadings?.PageSize ?? pageSize,
+                TotalCount = pagedReadings?.TotalCount ?? 0
             });
         }
         catch (HttpRequestException)
@@ -80,17 +149,112 @@ public sealed class EndUserController(MdmsApiClient api) : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> Alerts(bool unreadOnly = false, CancellationToken ct = default)
+    public async Task<IActionResult> Alerts(
+        bool unreadOnly = false,
+        string? q = null,
+        string? sortBy = null,
+        string? sortDir = null,
+        int page = 1,
+        int pageSize = 10,
+        CancellationToken ct = default)
     {
         try
         {
             var dash = await api.GetEndUserDashboardAsync(ct: ct);
-            var notifications = await api.GetNotificationsAsync(dash?.CustomerId, unreadOnly, ct);
-            return View(new EndUserAlertsViewModel { Notifications = notifications, UnreadOnly = unreadOnly });
+            var paged = await api.GetNotificationsPagedAsync(dash?.CustomerId, unreadOnly, q, sortBy, sortDir, page, pageSize, ct);
+            var hasUnread = paged?.Items.Any(n => !n.Read) ?? false;
+            if (!hasUnread && !unreadOnly)
+            {
+                var unreadCheck = await api.GetNotificationsPagedAsync(dash?.CustomerId, unreadOnly: true, page: 1, pageSize: 1, ct: ct);
+                hasUnread = (unreadCheck?.TotalCount ?? 0) > 0;
+            }
+
+            return View(new EndUserAlertsViewModel
+            {
+                Notifications = paged?.Items ?? [],
+                UnreadOnly = unreadOnly,
+                Search = q,
+                SortBy = sortBy,
+                SortDir = sortDir,
+                Page = paged?.Page ?? page,
+                PageSize = paged?.PageSize ?? pageSize,
+                TotalCount = paged?.TotalCount ?? 0,
+                HasUnread = hasUnread
+            });
         }
         catch (HttpRequestException)
         {
-            return View(new EndUserAlertsViewModel { UnreadOnly = unreadOnly, ErrorMessage = OfflineMsg });
+            return View(new EndUserAlertsViewModel { UnreadOnly = unreadOnly, Search = q, ErrorMessage = OfflineMsg });
         }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> MarkNotificationRead(string id, bool unreadOnly = false, string? q = null, int page = 1, CancellationToken ct = default)
+    {
+        try
+        {
+            var ok = await api.MarkNotificationReadAsync(id, ct);
+            TempData[ok ? "Success" : "Error"] = ok ? "Notification marked as read." : "Could not mark notification read.";
+        }
+        catch (HttpRequestException)
+        {
+            TempData["Error"] = OfflineMsg;
+        }
+        return RedirectToAction(nameof(Alerts), new { unreadOnly, q, page });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> MarkAllNotificationsRead(bool unreadOnly = false, string? q = null, CancellationToken ct = default)
+    {
+        try
+        {
+            var ok = await api.MarkAllNotificationsReadAsync(ct);
+            TempData[ok ? "Success" : "Error"] = ok ? "All notifications marked as read." : "Could not mark notifications read.";
+        }
+        catch (HttpRequestException)
+        {
+            TempData["Error"] = OfflineMsg;
+        }
+        return RedirectToAction(nameof(Alerts), new { unreadOnly, q, page = 1 });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> PayBill(string billId, string? paymentReference, CancellationToken ct)
+    {
+        try
+        {
+            var (ok, err) = await api.PayBillAsync(billId, paymentReference, ct);
+            TempData[ok ? "Success" : "Error"] = ok
+                ? $"Bill {billId} paid successfully!"
+                : (err ?? "Payment failed.");
+        }
+        catch (HttpRequestException)
+        {
+            TempData["Error"] = OfflineMsg;
+        }
+        return RedirectToAction(nameof(Bills));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveNotificationPreferences(
+        bool emailEnabled = false, bool smsEnabled = false, string? returnAction = null, CancellationToken ct = default)
+    {
+        try
+        {
+            var userId = User.FindFirst("domain_user_id")?.Value;
+            var (ok, err) = await api.SaveUserNotificationPreferenceAsync(userId, emailEnabled, smsEnabled, ct);
+            TempData[ok ? "Success" : "Error"] = ok
+                ? "Notification preferences saved."
+                : (err ?? "Could not save preferences.");
+        }
+        catch (HttpRequestException)
+        {
+            TempData["Error"] = OfflineMsg;
+        }
+        return RedirectToAction(string.IsNullOrWhiteSpace(returnAction) ? "Dashboard" : returnAction);
     }
 }

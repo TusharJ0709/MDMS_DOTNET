@@ -47,6 +47,10 @@ public sealed record EnterpriseSettingsDto(
 
 public sealed record UserNotificationPreferenceDto(string Id, string UserId, bool EmailEnabled, bool SmsEnabled);
 
+public sealed record UserProfileDto(
+    string Id, string Name, string Email, string Phone, string Role,
+    string? ZoneId, string? ZoneName, string Status, DateOnly JoinedAt);
+
 public sealed record ChartPointDto(string Period, double Value, double Previous, string? ZoneName);
 
 public sealed record EndUserDashboardDto(
@@ -64,3 +68,71 @@ public sealed record ZoneDashboardDto(
 public sealed record EnterpriseDashboardDto(
     int TotalZones, int TotalMeters, int CriticalAlertsCount,
     IReadOnlyList<ChartPointDto> AverageConsumptionPerZone, IReadOnlyList<AlertDto> RecentCriticalAlerts);
+
+public sealed record PagedResultDto<T>(
+    IReadOnlyList<T> Items,
+    int Page,
+    int PageSize,
+    int TotalCount)
+{
+    public int TotalPages => PageSize > 0 ? Math.Max(1, (int)Math.Ceiling(TotalCount / (double)PageSize)) : 1;
+}
+
+public sealed record BulkActionItemResultDto(string Id, bool Succeeded, string? Error);
+
+public sealed record BulkActionResultDto(
+    int TotalRequested,
+    int SucceededCount,
+    int FailedCount,
+    IReadOnlyList<BulkActionItemResultDto> Outcomes);
+
+public sealed record CsvPreviewRowDto(
+    int RowNumber,
+    bool IsValid,
+    string? Error,
+    IReadOnlyDictionary<string, string> Fields);
+
+public sealed record CsvImportPreviewDto(
+    string EntityType,
+    int TotalRows,
+    int ValidCount,
+    int InvalidCount,
+    IReadOnlyList<CsvPreviewRowDto> Rows,
+    string? ErrorReportCsv);
+
+public sealed record CsvImportCommitResultDto(
+    bool Succeeded,
+    int ImportedCount,
+    int FailedCount,
+    string? Error,
+    IReadOnlyList<CsvPreviewRowDto> RowErrors);
+
+public sealed record ZoneMapMarkerDto(
+    string Id,
+    string Name,
+    string Location,
+    string Status,
+    double Latitude,
+    double Longitude,
+    int CustomerCount,
+    int MeterCount,
+    double MonthlyConsumptionKwh,
+    int CriticalAlertCount);
+
+public sealed record ConsumptionReportPointDto(
+    string Label,
+    double Value,
+    double PreviousValue);
+
+public sealed record ConsumptionReportDto(
+    string Title,
+    string Scope,
+    string Period,
+    string? ZoneName,
+    string? MeterId,
+    DateOnly FromDate,
+    DateOnly ToDate,
+    DateTime GeneratedAtUtc,
+    double TotalConsumptionKwh,
+    double AverageConsumptionKwh,
+    IReadOnlyList<ConsumptionReportPointDto> Series);

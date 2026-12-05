@@ -8,17 +8,22 @@ html {
   }
 }
 
+body {
+  margin: 0;
+  overflow-x: hidden;
+}
+
+@media (min-width: 992px) {
+  #mdmsSidebar .offcanvas-body {
+    position: sticky;
+    top: 4.5rem;
+    max-height: calc(100vh - 5.5rem);
+    overflow-y: auto;
+  }
+}
+
 .btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-check-input:focus {
   box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
-}
-
-html {
-  position: relative;
-  min-height: 100%;
-}
-
-body {
-  margin-bottom: 60px;
 }
 
 .form-floating > .form-control-plaintext::placeholder, .form-floating > .form-control::placeholder {
@@ -28,4 +33,50 @@ body {
 
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
   text-align: start;
+}
+
+/* Ensure table headers and sort links remain high-contrast in both Light and Dark themes */
+.table thead th {
+  font-weight: 600;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--bs-emphasis-color);
+  background-color: var(--bs-secondary-bg);
+}
+
+.table thead th a {
+  color: var(--bs-emphasis-color) !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.table thead th a:hover {
+  color: var(--bs-primary) !important;
+}
+
+[data-bs-theme="dark"] .table-light {
+  --bs-table-bg: var(--bs-secondary-bg);
+  --bs-table-color: var(--bs-emphasis-color);
+  --bs-table-border-color: var(--bs-border-color);
+}
+
+[data-bs-theme="dark"] .text-muted {
+  color: #adb5bd !important;
+}
+
+[data-bs-theme="light"] .text-muted {
+  color: #5c636a !important;
+}
+
+/* Keep Leaflet map popups readable regardless of active page theme */
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background-color: #ffffff !important;
+  color: #212529 !important;
+}
+
+.leaflet-popup-content .text-muted {
+  color: #495057 !important;
 }
