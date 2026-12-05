@@ -1,4 +1,4 @@
-# MDMS — Meter Data Management System (Phase 2)
+# MDMS — Meter Data Management System
 
 **MDMS (Meter Data Management System)** is a full-stack, role- and zone-secured smart meter management platform built with **ASP.NET Core MVC (Razor Views)** on the Frontend and **ASP.NET Core Web API + EF Core + PostgreSQL + ASP.NET Core Identity + JWT** on the Backend.
 
@@ -92,6 +92,3 @@ dotnet test Tests/MDMS.Tests/MDMS.Tests.csproj
 
 ---
 
-## 5. Known Phase 2 Boundaries
-- Tariff calculation, automatic bill generation, live meter telemetry ingestion, automated threshold alert generation, RabbitMQ/Worker Services, and SignalR live dashboards belong to Phase 3.
-- SMS notifications remain simulated in Phase 2 when no SMS provider is configured.
