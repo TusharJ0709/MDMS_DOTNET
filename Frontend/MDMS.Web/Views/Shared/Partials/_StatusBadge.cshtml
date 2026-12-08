@@ -2,14 +2,27 @@
 
 @{
     var status = Model ?? "Unknown";
-    var badgeClass = status.ToLowerInvariant() switch
+    var (badgeClass, iconClass) = status.ToLowerInvariant() switch
     {
-        "active" or "paid" or "resolved" or "success" => "bg-success-subtle text-success-emphasis border border-success-subtle",
-        "pending" or "warning" => "bg-warning-subtle text-warning-emphasis border border-warning-subtle",
-        "overdue" or "critical" or "faulty" or "failed" => "bg-danger-subtle text-danger-emphasis border border-danger-subtle",
-        "deactivated" or "inactive" => "bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle",
-        _ => "bg-primary-subtle text-primary-emphasis border border-primary-subtle"
+        "active" =>
+            ("bg-success-subtle text-success-emphasis border border-success-subtle", (string?)null),
+        "deactivated" or "inactive" =>
+            ("bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle", (string?)null),
+        "paid" or "resolved" or "success" or "succeeded" or "completed" =>
+            ("bg-success-subtle text-success-emphasis border border-success-subtle", "bi-check-circle"),
+        "pending" or "warning" or "queued" or "processing" or "acknowledged" or "partialfailure" or "high" =>
+            ("bg-warning-subtle text-warning-emphasis border border-warning-subtle", "bi-clock"),
+        "overdue" or "critical" or "faulty" or "failed" or "open" or "unpaid" =>
+            ("bg-danger-subtle text-danger-emphasis border border-danger-subtle", "bi-exclamation-circle"),
+        _ =>
+            ("bg-primary-subtle text-primary-emphasis border border-primary-subtle", "bi-info-circle")
     };
 }
 
-<span class="badge @badgeClass">@status</span>
+<span class="badge @badgeClass">
+    @if (!string.IsNullOrEmpty(iconClass))
+    {
+        <i class="bi @iconClass"></i>
+    }
+    @status
+</span>

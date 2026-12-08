@@ -24,6 +24,10 @@ public sealed class SmtpEmailSenderService(
             (string.IsNullOrWhiteSpace(zoneId) ? "" : $" for zone {zoneId}") +
             $".\nSign in with your registered email ({toEmail}) at:\n{loginUrl}", ct);
 
+    public Task SendPasswordChangedEmailAsync(string toEmail, string fullName, DateTime changedAtUtc, CancellationToken ct = default) =>
+        SendAsync(toEmail, "MDMS Security Notice — Password Updated",
+            $"Hello {fullName},\n\nYour MDMS account password was updated via Profile Security Settings on {changedAtUtc:yyyy-MM-dd HH:mm:ss} UTC.\n\nIf you did not initiate this change, please reset your password immediately or contact your administrator.", ct);
+
     private async Task SendAsync(string toEmail, string subject, string body, CancellationToken ct)
     {
         var host = config["Smtp:Host"];

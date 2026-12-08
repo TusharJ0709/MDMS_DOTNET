@@ -7,7 +7,7 @@ namespace MDMS.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Policy = "ZoneOrEnterprise")]
+[Authorize(Policy = "AuthenticatedUser")]
 public sealed class AlertsController(
     IOperationsReadService operationsReadService,
     IOperationsCommandService operationsCommandService,
@@ -22,10 +22,11 @@ public sealed class AlertsController(
         [FromQuery] string? status,
         CancellationToken cancellationToken)
     {
+        var ownerId = currentUser.IsEndUser ? currentUser.DomainUserId : null;
         var scopedZone = currentUser.IsZoneAdmin
             ? await zoneScope.ResolveZoneAdminZoneIdAsync(cancellationToken)
-            : zoneId;
-        var alerts = await operationsReadService.GetAlertsAsync(scopedZone, severity, status, cancellationToken);
+            : (currentUser.IsEndUser ? null : zoneId);
+        var alerts = await operationsReadService.GetAlertsAsync(scopedZone, severity, status, cancellationToken, ownerId);
         return Ok(alerts);
     }
 
@@ -43,11 +44,12 @@ public sealed class AlertsController(
         [FromQuery] int pageSize = 10,
         CancellationToken cancellationToken = default)
     {
+        var ownerId = currentUser.IsEndUser ? currentUser.DomainUserId : null;
         var scopedZone = currentUser.IsZoneAdmin
             ? await zoneScope.ResolveZoneAdminZoneIdAsync(cancellationToken)
-            : zoneId;
+            : (currentUser.IsEndUser ? null : zoneId);
         var result = await operationsReadService.GetAlertsPagedAsync(
-            scopedZone, severity, status, meterId, q, sortBy, sortDir, page, pageSize, cancellationToken);
+            scopedZone, severity, status, meterId, q, sortBy, sortDir, page, pageSize, cancellationToken, ownerId);
         return Ok(result);
     }
 
@@ -59,7 +61,27 @@ public sealed class AlertsController(
         CancellationToken ct)
     {
         var result = await operationsCommandService.UpdateAlertStatusAsync(id, request.Status, ct);
-        if (!result.Succeeded) return BadRequest(new { error = result.Error });
+        if (!result.Succeeded)
+        {
+            if (result.Error?.StartsWith("Access denied", StringComparison.OrdinalIgnoreCase) == true)
+                return Forbid();
+            return BadRequest(new { error = result.Error });
+        }
+        return Ok(result);
+    }
+
+    [HttpPost("{id}/resolve")]
+    [HttpPatch("{id}/resolve")]
+    [Authorize(Policy = "ZoneOrEnterprise")]
+    public async Task<IActionResult> Resolve(string id, CancellationToken ct)
+    {
+        var result = await operationsCommandService.UpdateAlertStatusAsync(id, "Resolved", ct);
+        if (!result.Succeeded)
+        {
+            if (result.Error?.StartsWith("Access denied", StringComparison.OrdinalIgnoreCase) == true)
+                return Forbid();
+            return BadRequest(new { error = result.Error });
+        }
         return Ok(result);
     }
 }

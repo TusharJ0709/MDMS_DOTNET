@@ -645,4 +645,82 @@ public sealed class EnterpriseController(
         }
         return RedirectToAction(nameof(Alerts));
     }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> GenerateBill(string meterId, string billingPeriod, CancellationToken ct)
+    {
+        try
+        {
+            var (ok, err, result) = await api.GenerateBillAsync(meterId, billingPeriod, ct: ct);
+            if (ok && result?.Bill is not null)
+            {
+                var alertNote = result.GeneratedAlert is not null
+                    ? $" High-consumption alert {result.GeneratedAlert.Id} created."
+                    : string.Empty;
+                TempData["Success"] = $"Generated bill {result.Bill.Id} for {meterId} ({billingPeriod}): ₹{result.Bill.Amount:N2}.{alertNote}";
+            }
+            else
+            {
+                TempData["Error"] = err ?? "Could not generate bill.";
+            }
+        }
+        catch (HttpRequestException)
+        {
+            TempData["Error"] = OfflineMsg;
+        }
+        return RedirectToAction(nameof(Meters));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> BulkCommands(string? requestId = null, CancellationToken ct = default)
+    {
+        try
+        {
+            var meters = await api.GetMetersAsync(ct: ct);
+            var requests = await api.GetBulkCommandRequestsAsync(ct);
+            var activeId = !string.IsNullOrWhiteSpace(requestId) ? requestId : requests.FirstOrDefault()?.Id;
+            var selectedReq = !string.IsNullOrWhiteSpace(activeId) ? await api.GetBulkCommandRequestByIdAsync(activeId, ct) : null;
+            var items = !string.IsNullOrWhiteSpace(activeId) ? await api.GetBulkCommandItemsAsync(activeId, ct) : [];
+
+            return View(new BulkCommandsViewModel
+            {
+                ScopeLabel = "Enterprise (All Zones)",
+                AvailableMeters = meters,
+                Requests = requests,
+                SelectedRequest = selectedReq,
+                Commands = items
+            });
+        }
+        catch (HttpRequestException)
+        {
+            return View(new BulkCommandsViewModel { ErrorMessage = OfflineMsg });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SubmitBulkCommand(string commandType, List<string> selectedIds, CancellationToken ct)
+    {
+        if (selectedIds is null || selectedIds.Count == 0)
+        {
+            TempData["Error"] = "Select at least one meter to send a bulk command.";
+            return RedirectToAction(nameof(BulkCommands));
+        }
+        try
+        {
+            var (ok, err, res) = await api.SubmitBulkCommandAsync(commandType, selectedIds, ct);
+            if (ok && res?.Request is not null)
+            {
+                TempData["Success"] = $"Bulk command {res.Request.Id} ({res.Request.CommandType}) queued for {res.Request.TotalCount} meter(s).";
+                return RedirectToAction(nameof(BulkCommands), new { requestId = res.Request.Id });
+            }
+            TempData["Error"] = err ?? "Failed to queue bulk command.";
+        }
+        catch (HttpRequestException)
+        {
+            TempData["Error"] = OfflineMsg;
+        }
+        return RedirectToAction(nameof(BulkCommands));
+    }
 }

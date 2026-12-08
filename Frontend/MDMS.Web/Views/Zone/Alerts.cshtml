@@ -58,6 +58,8 @@
                 <th>Alert ID</th>
                 <th><a class="text-decoration-none text-body" href="@SortUrl("meterid")">Meter &#8693;</a></th>
                 <th>Title</th>
+                <th>Consumption</th>
+                <th>Threshold</th>
                 <th><a class="text-decoration-none text-body" href="@SortUrl("severity")">Severity &#8693;</a></th>
                 <th><a class="text-decoration-none text-body" href="@SortUrl("status")">Status &#8693;</a></th>
                 <th><a class="text-decoration-none text-body" href="@SortUrl("createdat")">Created &#8693;</a></th>
@@ -71,6 +73,8 @@
                     <td class="font-monospace">@a.Id</td>
                     <td class="font-monospace">@a.MeterId</td>
                     <td>@a.Title</td>
+                    <td class="small">@(a.Consumption.HasValue ? $"{a.Consumption.Value:N2} kWh" : "—")</td>
+                    <td class="small text-muted">@(a.Threshold.HasValue ? $"{a.Threshold.Value:N2} kWh" : "—")</td>
                     <td><partial name="Partials/_StatusBadge" model="a.Severity" /></td>
                     <td><partial name="Partials/_StatusBadge" model="a.Status" /></td>
                     <td class="small text-muted">@a.CreatedAt.ToLocalTime().ToString("dd MMM, HH:mm")</td>

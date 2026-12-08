@@ -11,9 +11,10 @@ public sealed class OperationsReadService(ApplicationDbContext db) : IOperations
         string? zoneId = null,
         string? severity = null,
         string? status = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? ownerId = null)
     {
-        var query = BuildAlertFilterQuery(zoneId, severity, status, null, null);
+        var query = BuildAlertFilterQuery(zoneId, severity, status, null, null, ownerId);
 
         return await query
             .OrderByDescending(a => a.CreatedAt)
@@ -25,7 +26,9 @@ public sealed class OperationsReadService(ApplicationDbContext db) : IOperations
                 a.Title,
                 a.Severity,
                 a.Status,
-                a.CreatedAt))
+                a.CreatedAt,
+                a.Consumption,
+                a.Threshold))
             .ToListAsync(cancellationToken);
     }
 
@@ -39,12 +42,13 @@ public sealed class OperationsReadService(ApplicationDbContext db) : IOperations
         string? sortDir = null,
         int page = 1,
         int pageSize = 10,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? ownerId = null)
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
-        var query = BuildAlertFilterQuery(zoneId, severity, status, meterId, search);
+        var query = BuildAlertFilterQuery(zoneId, severity, status, meterId, search, ownerId);
         var totalCount = await query.CountAsync(cancellationToken);
         var asc = string.Equals(sortDir, "asc", StringComparison.OrdinalIgnoreCase);
 
@@ -68,7 +72,9 @@ public sealed class OperationsReadService(ApplicationDbContext db) : IOperations
                 a.Title,
                 a.Severity,
                 a.Status,
-                a.CreatedAt))
+                a.CreatedAt,
+                a.Consumption,
+                a.Threshold))
             .ToListAsync(cancellationToken);
 
         return new PagedResultDto<AlertDto>(items, page, pageSize, totalCount);
@@ -286,9 +292,16 @@ public sealed class OperationsReadService(ApplicationDbContext db) : IOperations
         string? severity,
         string? status,
         string? meterId,
-        string? search)
+        string? search,
+        string? ownerId = null)
     {
         var query = db.Alerts.AsNoTracking().AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(ownerId))
+        {
+            var trimmedOwner = ownerId.Trim();
+            query = query.Where(a => db.Meters.Any(m => m.Id == a.MeterId && m.OwnerId == trimmedOwner));
+        }
 
         if (!string.IsNullOrWhiteSpace(zoneId))
             query = query.Where(a => a.ZoneId == zoneId.Trim());

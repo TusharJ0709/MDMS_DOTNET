@@ -8,7 +8,8 @@ public interface IOperationsReadService
         string? zoneId = null,
         string? severity = null,
         string? status = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? ownerId = null);
 
     Task<PagedResultDto<AlertDto>> GetAlertsPagedAsync(
         string? zoneId = null,
@@ -20,7 +21,8 @@ public interface IOperationsReadService
         string? sortDir = null,
         int page = 1,
         int pageSize = 10,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? ownerId = null);
 
     Task<IReadOnlyList<NotificationDto>> GetNotificationsAsync(
         string? userId = null,

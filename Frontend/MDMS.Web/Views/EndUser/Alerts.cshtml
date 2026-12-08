@@ -19,6 +19,40 @@
     return;
 }
 
+@if (Model.MeterAlerts.Any())
+{
+    <div class="card shadow-sm mb-4">
+        <div class="card-header fw-semibold">High-Consumption Meter Alerts</div>
+        <div class="table-responsive">
+            <table class="table table-hover table-sm align-middle mb-0">
+                <thead class="bg-body-secondary">
+                    <tr>
+                        <th>Meter ID</th>
+                        <th>Title</th>
+                        <th>Consumption (kWh)</th>
+                        <th>Threshold (kWh)</th>
+                        <th>Date</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in Model.MeterAlerts)
+                    {
+                        <tr>
+                            <td class="font-monospace">@a.MeterId</td>
+                            <td>@a.Title</td>
+                            <td>@(a.Consumption.HasValue ? a.Consumption.Value.ToString("N2") : "—")</td>
+                            <td>@(a.Threshold.HasValue ? a.Threshold.Value.ToString("N2") : "—")</td>
+                            <td class="small text-muted">@a.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td>
+                            <td><partial name="Partials/_StatusBadge" model="a.Status" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div class="d-flex flex-wrap align-items-center gap-2">
         <div class="btn-group btn-group-sm">

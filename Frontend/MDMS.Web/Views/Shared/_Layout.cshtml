@@ -1,4 +1,4 @@
-@using System.Security.Claims
+﻿@using System.Security.Claims
 @{
     var isAuthenticated = User.Identity?.IsAuthenticated ?? false;
     var currentRole = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
@@ -33,7 +33,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - MDMS</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <script>
         (function () {
@@ -49,24 +53,18 @@
             @if (showAppShell)
             {
                 <button class="btn btn-outline-secondary d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#mdmsSidebar" aria-controls="mdmsSidebar">
-                    &#9776;
+                    <i class="bi bi-list"></i>
                 </button>
             }
             <a class="navbar-brand fw-bold text-primary mb-0" asp-controller="Home" asp-action="Index">
-                &#9889; MDMS
+                <i class="bi bi-lightning-charge-fill"></i> MDMS
             </a>
-            @if (showAppShell)
-            {
-                <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle d-none d-sm-inline">
-                    @RoleLabel(currentRole)
-                </span>
-            }
         </div>
 
         <div class="ms-auto d-flex align-items-center gap-2 gap-md-3">
             <!-- Light / Dark Theme Toggle -->
             <button id="themeToggleBtn" type="button" class="btn btn-sm btn-outline-secondary" title="Toggle light/dark theme">
-                <span id="themeIcon">&#9790;</span>
+                <i id="themeIcon" class="bi bi-moon-stars"></i>
             </button>
 
             @if (showAppShell)
@@ -74,7 +72,7 @@
                 <!-- Dynamic Persisted Notification Bell Dropdown -->
                 <div class="dropdown">
                     <button id="notifDropdownBtn" type="button" class="btn btn-sm btn-outline-secondary position-relative" data-bs-toggle="dropdown" aria-expanded="false" title="Notifications">
-                        &#128276;
+                        <i class="bi bi-bell"></i>
                         <span id="notifUnreadBadge" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none">
                             0
                             <span class="visually-hidden">unread notifications</span>
@@ -131,16 +129,14 @@
             @if (showAppShell)
             {
                 <!-- Collapsible Role-Specific Sidebar -->
-                <nav id="mdmsSidebar" class="offcanvas-lg offcanvas-start col-lg-2 bg-body border-end p-3" tabindex="-1">
-                    <div class="offcanvas-header d-lg-none border-bottom mb-3">
+             <nav id="mdmsSidebar" class="offcanvas-lg offcanvas-start col-lg-2 bg-body border-end px-3 pt-2 pb-3 overflow-x-hidden" style="padding-top: 0.75rem !important;" tabindex="-1">
+                    <div class="offcanvas-body d-flex flex-column p-0 m-0" style="padding-top: 0 !important;">
                         <h5 class="offcanvas-title fw-bold text-primary">MDMS Navigation</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#mdmsSidebar"></button>
                     </div>
 
-                    <div class="offcanvas-body d-flex flex-column p-0">
-                        <small class="text-uppercase text-muted fw-semibold mb-2 px-2">@RoleLabel(currentRole) Menu</small>
-
-                        <ul class="nav nav-pills flex-column gap-1 mb-auto">
+                    <div class="offcanvas-body d-flex flex-column p-0 m-0">
+                        <ul class="nav nav-pills flex-column gap-1 mb-auto mt-0 pt-0">
                             @if (currentRole == "EndUser")
                             {
                                 <li class="nav-item">
@@ -165,6 +161,9 @@
                                     <a class="nav-link @ActiveClass("Zone", "Meters")" asp-controller="Zone" asp-action="Meters">Meter Management</a>
                                 </li>
                                 <li class="nav-item">
+                                    <a class="nav-link @ActiveClass("Zone", "BulkCommands")" asp-controller="Zone" asp-action="BulkCommands">Bulk Commands</a>
+                                </li>
+                                <li class="nav-item">
                                     <a class="nav-link @ActiveClass("Zone", "Users")" asp-controller="Zone" asp-action="Users">Customer Management</a>
                                 </li>
                                 <li class="nav-item">
@@ -187,6 +186,9 @@
                                 </li>
                                 <li class="nav-item">
                                     <a class="nav-link @ActiveClass("Enterprise", "Meters")" asp-controller="Enterprise" asp-action="Meters">Meter Management</a>
+                                </li>
+                                <li class="nav-item">
+                                    <a class="nav-link @ActiveClass("Enterprise", "BulkCommands")" asp-controller="Enterprise" asp-action="BulkCommands">Bulk Commands</a>
                                 </li>
                                 <li class="nav-item">
                                     <a class="nav-link @ActiveClass("Enterprise", "Users")" asp-controller="Enterprise" asp-action="Users">User &amp; Role Management</a>
@@ -231,7 +233,9 @@
             const btn = document.getElementById('themeToggleBtn');
             const icon = document.getElementById('themeIcon');
             function updateIcon(theme) {
-                if (icon) icon.innerHTML = theme === 'dark' ? '&#9728;' : '&#9790;';
+                if (icon) {
+                    icon.className = theme === 'dark' ? 'bi bi-sun' : 'bi bi-moon-stars';
+                }
             }
             updateIcon(document.documentElement.getAttribute('data-bs-theme'));
 

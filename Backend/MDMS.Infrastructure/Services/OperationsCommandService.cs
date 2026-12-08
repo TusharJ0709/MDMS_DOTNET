@@ -5,6 +5,7 @@ using MDMS.Infrastructure.Identity;
 using MDMS.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace MDMS.Infrastructure.Services;
 
@@ -13,7 +14,9 @@ public sealed class OperationsCommandService(
     UserManager<ApplicationUser> userManager,
     ICurrentUserContext currentUser,
     ZoneScopeResolver zoneScope,
-    IAuditLogger auditLogger) : IOperationsCommandService
+    IEmailSenderService emailSender,
+    IAuditLogger auditLogger,
+    ILogger<OperationsCommandService> logger) : IOperationsCommandService
 {
     private static readonly HashSet<string> AllowedAlertStatuses = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -303,6 +306,18 @@ public sealed class OperationsCommandService(
         {
             var err = string.Join(" ", result.Errors.Select(e => e.Description));
             return new EntityCommandResultDto(false, err, identityUser.Id);
+        }
+
+        if (!string.IsNullOrWhiteSpace(identityUser.Email))
+        {
+            try
+            {
+                await emailSender.SendPasswordChangedEmailAsync(identityUser.Email, identityUser.FullName, DateTime.UtcNow, ct);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Password-change confirmation email could not be sent to {Email}.", identityUser.Email);
+            }
         }
 
         await auditLogger.LogAsync("ChangePassword", $"User:{identityUser.Email}", "Success", ct);

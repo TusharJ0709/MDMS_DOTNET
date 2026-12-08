@@ -161,6 +161,7 @@ public sealed class EndUserController(MdmsApiClient api) : Controller
         try
         {
             var dash = await api.GetEndUserDashboardAsync(ct: ct);
+            var meterAlerts = await api.GetAlertsAsync(ct: ct);
             var paged = await api.GetNotificationsPagedAsync(dash?.CustomerId, unreadOnly, q, sortBy, sortDir, page, pageSize, ct);
             var hasUnread = paged?.Items.Any(n => !n.Read) ?? false;
             if (!hasUnread && !unreadOnly)
@@ -171,6 +172,7 @@ public sealed class EndUserController(MdmsApiClient api) : Controller
 
             return View(new EndUserAlertsViewModel
             {
+                MeterAlerts = meterAlerts,
                 Notifications = paged?.Items ?? [],
                 UnreadOnly = unreadOnly,
                 Search = q,
@@ -222,20 +224,34 @@ public sealed class EndUserController(MdmsApiClient api) : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> PayBill(string billId, string? paymentReference, CancellationToken ct)
+    public async Task<IActionResult> PayBill(
+        string billId,
+        string? methodLabel = "UPI",
+        bool simulateFailure = false,
+        bool returnToDetails = false,
+        CancellationToken ct = default)
     {
         try
         {
-            var (ok, err) = await api.PayBillAsync(billId, paymentReference, ct);
-            TempData[ok ? "Success" : "Error"] = ok
-                ? $"Bill {billId} paid successfully!"
-                : (err ?? "Payment failed.");
+            var (ok, err, result) = await api.MockPayBillAsync(billId, methodLabel ?? "UPI", simulateFailure, ct);
+            var txRef = result?.Transaction?.ReferenceNumber;
+            if (ok)
+            {
+                TempData["Success"] = $"Payment succeeded via {result?.Transaction?.MethodLabel ?? methodLabel} (Ref: {txRef}). Bill {billId} is now Paid.";
+            }
+            else
+            {
+                var refNote = string.IsNullOrWhiteSpace(txRef) ? string.Empty : $" (Ref: {txRef})";
+                TempData["Error"] = $"{err ?? "Payment failed."}{refNote}";
+            }
         }
         catch (HttpRequestException)
         {
             TempData["Error"] = OfflineMsg;
         }
-        return RedirectToAction(nameof(Bills));
+        return returnToDetails
+            ? RedirectToAction(nameof(BillDetails), new { id = billId })
+            : RedirectToAction(nameof(Bills));
     }
 
     [HttpPost]

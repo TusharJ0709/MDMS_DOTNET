@@ -3,6 +3,7 @@
     <Project Path="Backend/MDMS.Application/MDMS.Application.csproj" />
     <Project Path="Backend/MDMS.Domain/MDMS.Domain.csproj" />
     <Project Path="Backend/MDMS.Infrastructure/MDMS.Infrastructure.csproj" />
+    <Project Path="Backend/MDMS.Worker/MDMS.Worker.csproj" />
   </Folder>
   <Folder Name="/Frontend/">
     <Project Path="Frontend/MDMS.Web/MDMS.Web.csproj" />

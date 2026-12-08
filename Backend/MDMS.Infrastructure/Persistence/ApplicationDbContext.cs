@@ -13,6 +13,10 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     public DbSet<Meter> Meters => Set<Meter>();
     public DbSet<Bill> Bills => Set<Bill>();
     public DbSet<BillDay> BillDays => Set<BillDay>();
+    public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
+    public DbSet<BulkCommandRequest> BulkCommandRequests => Set<BulkCommandRequest>();
+    public DbSet<MeterCommand> MeterCommands => Set<MeterCommand>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<ChartSeries> ChartSeries => Set<ChartSeries>();
     public DbSet<MeterReading> Readings => Set<MeterReading>();
     public DbSet<HourlyReading> HourlyReadings => Set<HourlyReading>();
@@ -46,7 +50,24 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
         b.Entity<Alert>().HasOne<Meter>().WithMany().HasForeignKey(x => x.MeterId);
 
         b.Entity<Bill>().Property(x => x.Amount).HasPrecision(12, 2);
+        b.Entity<Bill>().Property(x => x.TariffRate).HasPrecision(10, 2);
         b.Entity<BillDay>().Property(x => x.Cost).HasPrecision(12, 2);
+        b.Entity<PaymentTransaction>().Property(x => x.Amount).HasPrecision(12, 2);
+        b.Entity<PaymentTransaction>().HasOne<Bill>().WithMany().HasForeignKey(x => x.BillId);
+        b.Entity<PaymentTransaction>().HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId);
+        b.Entity<PaymentTransaction>().HasOne<Meter>().WithMany().HasForeignKey(x => x.MeterId);
+
+        b.Entity<MeterCommand>()
+            .HasOne<BulkCommandRequest>()
+            .WithMany()
+            .HasForeignKey(x => x.BulkCommandRequestId);
+        b.Entity<MeterCommand>()
+            .HasOne<Meter>()
+            .WithMany()
+            .HasForeignKey(x => x.MeterId);
+
+        b.Entity<RefreshToken>().HasIndex(x => x.UserId);
+        b.Entity<RefreshToken>().HasIndex(x => x.TokenHash);
 
         b.Entity<AppNotification>().HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId);
         b.Entity<ZoneSettings>().HasOne<Zone>().WithMany().HasForeignKey(x => x.ZoneId);

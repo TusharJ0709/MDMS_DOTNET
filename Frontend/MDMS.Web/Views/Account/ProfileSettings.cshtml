@@ -40,7 +40,9 @@
                 </div>
                 <div class="col-md-6">
                     <label class="form-label">Role &amp; Scope</label>
-                    <input value="@(string.IsNullOrWhiteSpace(Model.ZoneName) ? Model.Role : $"{Model.Role} ({Model.ZoneName})")" class="form-control" readonly />
+                    <input value="@(string.IsNullOrWhiteSpace(Model.ZoneName) ? Model.Role : $"{Model.Role} ({Model.ZoneName})")"
+                           class="form-control bg-body-secondary text-muted"
+                           readonly disabled tabindex="-1" aria-readonly="true" style="cursor: not-allowed;" />
                 </div>
             </div>
             <div class="mt-4 pt-3 border-top">

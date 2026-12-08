@@ -26,4 +26,10 @@ public sealed record BillDetailsDto(
     DateOnly DueDate,
     string Status,
     DateOnly? PaidOn,
-    IReadOnlyList<BillDayDto> DailyBreakdown);
+    IReadOnlyList<BillDayDto> DailyBreakdown,
+    double OpeningReading = 0,
+    double ClosingReading = 0,
+    double Consumption = 0,
+    decimal TariffRate = 0,
+    string BillingPeriod = "",
+    IReadOnlyList<PaymentTransactionDto>? Payments = null);

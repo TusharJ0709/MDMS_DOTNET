@@ -1,10 +1,11 @@
-// using MDMS.Infrastructure.Persistence;
+// using MDMS.Infrastructure.Messaging;
 // using Microsoft.EntityFrameworkCore;
 // using Microsoft.Extensions.Configuration;
 // using Microsoft.Extensions.DependencyInjection;
 
 using Microsoft.AspNetCore.DataProtection;
 using MDMS.Application.Interfaces;
+using MDMS.Infrastructure.Messaging;
 using MDMS.Infrastructure.Persistence;
 using MDMS.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
@@ -45,7 +46,13 @@ services.AddScoped<IAuditLogger, AuditLogger>();
 services.AddScoped<IZoneCommandService, ZoneCommandService>();
 services.AddScoped<IMeterCommandService, MeterCommandService>();
 services.AddScoped<ICustomerCommandService, CustomerCommandService>();
-services.AddScoped<IOperationsCommandService, OperationsCommandService>();
+        services.AddScoped<IOperationsCommandService, OperationsCommandService>();
+        services.AddScoped<IBillingCommandService, BillingCommandService>();
+        services.AddScoped<IMockPaymentService, MockPaymentService>();
+        services.AddScoped<IMeterCommandQueuePublisher, RabbitMqMeterCommandPublisher>();
+        services.AddScoped<IBulkCommandService, BulkCommandService>();
+        services.AddScoped<ISimulatedMeterCommandHandler, SimulatedMeterCommandHandler>();
+        services.AddScoped<IMeterCommandProcessor, MeterCommandProcessor>();
         services.AddScoped<ZoneScopeResolver>();
         services.AddScoped<IZoneScopeResolver>(sp => sp.GetRequiredService<ZoneScopeResolver>());
         services.AddScoped<IEmailService, SmtpEmailService>();

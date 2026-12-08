@@ -1,0 +1,10 @@
+@model MDMS.Web.ViewModels.BulkCommandsViewModel
+@{ ViewData["Title"] = "Enterprise Bulk Meter Commands"; }
+<partial name="Partials/_BulkCommandsPanel" model="Model" />
+@section Scripts {
+    <script>
+        document.getElementById('selectAllCmdMeters')?.addEventListener('change', function () {
+            document.querySelectorAll('.cmd-meter-chk').forEach(c => c.checked = this.checked);
+        });
+    </script>
+}

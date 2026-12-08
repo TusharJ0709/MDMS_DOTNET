@@ -8,7 +8,9 @@ public sealed record AlertDto(
     string Title,
     string Severity,
     string Status,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    double? Consumption = null,
+    double? Threshold = null);
 
 public sealed record NotificationDto(
     string Id,

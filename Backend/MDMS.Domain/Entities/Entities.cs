@@ -60,10 +60,72 @@ public class Bill
     public string UserId { get; set; } = "";
     public string MeterId { get; set; } = "";
     public string Month { get; set; } = "";       // "2026-10"
+    public string BillingPeriod { get; set; } = "";
+    public double OpeningReading { get; set; }
+    public double ClosingReading { get; set; }
+    public double Consumption { get; set; }
+    public decimal TariffRate { get; set; }
     public decimal Amount { get; set; }
     public DateOnly DueDate { get; set; }
     public string Status { get; set; } = "";
     public DateOnly? PaidOn { get; set; }
+}
+
+public class PaymentTransaction
+{
+    public string Id { get; set; } = "";
+    public string BillId { get; set; } = "";
+    public string UserId { get; set; } = "";
+    public string MeterId { get; set; } = "";
+    public string ReferenceNumber { get; set; } = "";
+    public decimal Amount { get; set; }
+    public string MethodLabel { get; set; } = "";
+    public string Status { get; set; } = "";        // Succeeded | Failed
+    public string? FailureReason { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class BulkCommandRequest
+{
+    public string Id { get; set; } = "";
+    public string CommandType { get; set; } = "";   // PingMeter | RequestLatestReading
+    public string RequestedByUserId { get; set; } = "";
+    public string RequestedByEmail { get; set; } = "";
+    public string? ZoneId { get; set; }
+    public int TotalCount { get; set; }
+    public int SucceededCount { get; set; }
+    public int FailedCount { get; set; }
+    public string Status { get; set; } = "Pending"; // Pending | Queued | Processing | Completed | PartialFailure | Failed
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? CompletedAt { get; set; }
+}
+
+public class MeterCommand
+{
+    public string Id { get; set; } = "";
+    public string BulkCommandRequestId { get; set; } = "";
+    public string MeterId { get; set; } = "";
+    public string ZoneId { get; set; } = "";
+    public string CommandType { get; set; } = "";   // PingMeter | RequestLatestReading
+    public string Status { get; set; } = "Pending"; // Pending | Queued | Processing | Succeeded | Failed
+    public int AttemptCount { get; set; }
+    public string? ResultPayload { get; set; }
+    public string? ErrorMessage { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class RefreshToken
+{
+    public string Id { get; set; } = "";
+    public string UserId { get; set; } = "";
+    public string TokenHash { get; set; } = "";
+    public DateTime ExpiresAt { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public string? CreatedByIp { get; set; }
+    public DateTime? RevokedAt { get; set; }
+    public string? ReplacedByTokenHash { get; set; }
+    public string? RevokedReason { get; set; }
 }
 
 public class BillDay
@@ -138,6 +200,8 @@ public class Alert
     public string Title { get; set; } = "";
     public string Severity { get; set; } = "";
     public string Status { get; set; } = "";
+    public double? Consumption { get; set; }
+    public double? Threshold { get; set; }
     public DateTime CreatedAt { get; set; }
 }
 

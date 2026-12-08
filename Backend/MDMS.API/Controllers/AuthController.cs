@@ -13,6 +13,8 @@ public sealed class AuthController(
     IOperationsCommandService operationsCommandService,
     IConfiguration config) : ControllerBase
 {
+    public const string RefreshCookieName = "mdms_refresh_token";
+
     [HttpPost("login")]
     [AllowAnonymous]
     [ProducesResponseType(typeof(LoginResponseDto), StatusCodes.Status200OK)]
@@ -22,7 +24,8 @@ public sealed class AuthController(
         if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
             return BadRequest("Email and password are required.");
 
-        var result = await authService.LoginAsync(request, ct);
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        var result = await authService.LoginAsync(request, ip, ct);
         if (result is null)
             return Unauthorized(new ProblemDetails
             {
@@ -30,7 +33,76 @@ public sealed class AuthController(
                 Detail = "Invalid email/password or your account has been deactivated."
             });
 
+        if (!string.IsNullOrWhiteSpace(result.RefreshToken) && result.RefreshTokenExpiresAtUtc.HasValue)
+            SetRefreshCookie(result.RefreshToken, result.RefreshTokenExpiresAtUtc.Value);
+
         return Ok(result);
+    }
+
+    [HttpPost("refresh")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(LoginResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<LoginResponseDto>> Refresh([FromBody] RefreshTokenRequestDto? request, CancellationToken ct)
+    {
+        var rawToken = Request.Cookies[RefreshCookieName];
+        if (string.IsNullOrWhiteSpace(rawToken))
+            rawToken = request?.RefreshToken;
+
+        if (string.IsNullOrWhiteSpace(rawToken))
+        {
+            ClearRefreshCookie();
+            return Unauthorized(new ProblemDetails { Title = "Refresh failed", Detail = "Refresh token is missing." });
+        }
+
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        var res = await authService.RefreshAsync(rawToken, ip, ct);
+        if (!res.Succeeded || res.Auth is null)
+        {
+            ClearRefreshCookie();
+            return Unauthorized(new ProblemDetails { Title = "Refresh failed", Detail = res.Error ?? "Invalid refresh token." });
+        }
+
+        if (!string.IsNullOrWhiteSpace(res.Auth.RefreshToken) && res.Auth.RefreshTokenExpiresAtUtc.HasValue)
+            SetRefreshCookie(res.Auth.RefreshToken, res.Auth.RefreshTokenExpiresAtUtc.Value);
+
+        return Ok(res.Auth);
+    }
+
+    [HttpPost("logout")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Logout([FromBody] RefreshTokenRequestDto? request, CancellationToken ct)
+    {
+        var rawToken = Request.Cookies[RefreshCookieName];
+        if (string.IsNullOrWhiteSpace(rawToken))
+            rawToken = request?.RefreshToken;
+
+        await authService.RevokeRefreshTokenAsync(rawToken, "User logout", ct);
+        ClearRefreshCookie();
+        return Ok(new { message = "Logged out." });
+    }
+
+    private void SetRefreshCookie(string rawToken, DateTime expiresAtUtc)
+    {
+        Response.Cookies.Append(RefreshCookieName, rawToken, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = Request.IsHttps,
+            SameSite = SameSiteMode.Lax,
+            Path = "/",
+            Expires = new DateTimeOffset(DateTime.SpecifyKind(expiresAtUtc, DateTimeKind.Utc))
+        });
+    }
+
+    private void ClearRefreshCookie()
+    {
+        Response.Cookies.Delete(RefreshCookieName, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = Request.IsHttps,
+            SameSite = SameSiteMode.Lax,
+            Path = "/"
+        });
     }
 
     [HttpPost("forgot-password")]

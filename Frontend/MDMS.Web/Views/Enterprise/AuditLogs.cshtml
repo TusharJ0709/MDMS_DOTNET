@@ -11,10 +11,10 @@
     }
 }
 
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
+<div class="mdms-page-header d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 pb-3 border-bottom">
     <div>
-        <h2 class="h4 fw-bold mb-0">System Audit Logs</h2>
-        <p class="text-muted small mb-0">Immutable trail of administrative actions and authentication events</p>
+        <h2 class="mdms-page-title mb-0">System Audit Logs</h2>
+        <p class="mdms-page-subtitle text-muted mb-0 mt-1">Immutable trail of administrative actions and authentication events</p>
     </div>
     <div class="d-flex gap-2">
         <a asp-action="ExportAuditLogs" asp-route-user="@Model.UserFilter" asp-route-actionFilter="@Model.ActionFilter" asp-route-resource="@Model.ResourceFilter" asp-route-status="@Model.StatusFilter" asp-route-from="@Model.FromFilter?.ToString("yyyy-MM-dd")" asp-route-to="@Model.ToFilter?.ToString("yyyy-MM-dd")" asp-route-format="csv" class="btn btn-outline-secondary btn-sm">Export CSV</a>
@@ -55,11 +55,11 @@
             @foreach (var l in Model.Logs)
             {
                 <tr>
-                    <td class="font-monospace small">@l.Id</td>
-                    <td class="small">@l.Timestamp.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td>
+                    <td class="font-monospace small mdms-truncate-cell" title="@l.Id">@l.Id</td>
+                    <td class="small text-nowrap">@l.Timestamp.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td>
                     <td>@l.UserName</td>
                     <td>@l.Action</td>
-                    <td class="font-monospace small">@l.Resource</td>
+                    <td class="font-monospace small mdms-resource-cell" title="@l.Resource">@l.Resource</td>
                     <td><partial name="Partials/_StatusBadge" model="l.Status" /></td>
                 </tr>
             }

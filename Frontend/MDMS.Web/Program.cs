@@ -1,4 +1,5 @@
 using MDMS.Web.Services.ApiClient;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -17,6 +18,12 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 builder.Services.AddControllersWithViews();
 
 var baseUrl = builder.Configuration["ApiSettings:BaseUrl"] ?? "http://localhost:5084/";
+
+builder.Services.AddHttpClient("MDMS.API.Auth", client =>
+{
+    client.BaseAddress = new Uri(baseUrl);
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
 
 builder.Services.AddHttpClient("MDMS.API", client =>
 {
@@ -49,6 +56,22 @@ if (!app.Environment.IsDevelopment())
 app.UseStaticFiles();
 app.UseRouting();
 app.UseStatusCodePagesWithReExecute("/Utility/StatusCode", "?code={0}");
+app.Use(async (ctx, next) =>
+{
+    try
+    {
+        await next();
+    }
+    catch (SessionExpiredException)
+    {
+        if (!ctx.Response.HasStarted)
+        {
+            await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            ctx.Response.Cookies.Delete("mdms_refresh_token", new CookieOptions { Path = "/" });
+            ctx.Response.Redirect("/login");
+        }
+    }
+});
 app.UseAuthentication();
 app.UseAuthorization();
 

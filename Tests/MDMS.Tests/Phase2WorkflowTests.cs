@@ -54,6 +54,12 @@ public sealed class Phase2WorkflowTests
     {
         public Task<LoginResponseDto?> LoginAsync(LoginRequestDto request, CancellationToken ct = default) =>
             Task.FromResult<LoginResponseDto?>(null);
+        public Task<LoginResponseDto?> LoginAsync(LoginRequestDto request, string? ipAddress, CancellationToken ct = default) =>
+            Task.FromResult<LoginResponseDto?>(null);
+        public Task<RefreshTokenResultDto> RefreshAsync(string rawRefreshToken, string? ipAddress, CancellationToken ct = default) =>
+            Task.FromResult(new RefreshTokenResultDto(false, "Stub", null));
+        public Task RevokeRefreshTokenAsync(string? rawRefreshToken, string reason = "User logout", CancellationToken ct = default) =>
+            Task.CompletedTask;
         public Task<string?> GeneratePasswordResetTokenAsync(string email, CancellationToken ct = default) =>
             Task.FromResult<string?>("setup-token");
         public Task<(bool Succeeded, IEnumerable<string> Errors)> ResetPasswordAsync(ResetPasswordRequestDto request, CancellationToken ct = default) =>
@@ -67,6 +73,7 @@ public sealed class Phase2WorkflowTests
         public Task SendPasswordResetEmailAsync(string toEmail, string fullName, string resetLink, CancellationToken ct = default) => Task.CompletedTask;
         public Task SendAccountSetupEmailAsync(string toEmail, string fullName, string setupLink, CancellationToken ct = default) => Task.CompletedTask;
         public Task SendWelcomeEmailAsync(string toEmail, string fullName, string loginUrl, string? zoneId, CancellationToken ct = default) => Task.CompletedTask;
+        public Task SendPasswordChangedEmailAsync(string toEmail, string fullName, DateTime changedAtUtc, CancellationToken ct = default) => Task.CompletedTask;
     }
 
     private static ApplicationDbContext CreateDb(string name)

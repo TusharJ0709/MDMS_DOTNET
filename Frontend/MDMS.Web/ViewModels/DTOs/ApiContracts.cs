@@ -22,14 +22,43 @@ public sealed record BillDto(
     string Id, string UserId, string MeterId, string Month, decimal Amount,
     DateOnly DueDate, string Status, DateOnly? PaidOn);
 
+public sealed record PaymentTransactionDto(
+    string Id, string BillId, string UserId, string MeterId, string ReferenceNumber,
+    decimal Amount, string MethodLabel, string Status, string? FailureReason, DateTime CreatedAt);
+
+public sealed record GenerateBillResultDto(
+    bool Succeeded, bool IsConflict, bool IsForbidden, bool IsNotFound,
+    string? Error, BillDto? Bill, AlertDto? GeneratedAlert = null);
+
+public sealed record MockPaymentResultDto(
+    bool Succeeded, bool IsConflict, bool IsForbidden, bool IsNotFound,
+    string? Error, PaymentTransactionDto? Transaction, string? UpdatedBillStatus = null, DateOnly? PaidOn = null);
+
+public sealed record BulkCommandRequestDto(
+    string Id, string CommandType, string RequestedByUserId, string RequestedByEmail,
+    string? ZoneId, int TotalCount, int SucceededCount, int FailedCount,
+    string Status, DateTime CreatedAt, DateTime? CompletedAt);
+
+public sealed record MeterCommandDto(
+    string Id, string BulkCommandRequestId, string MeterId, string ZoneId,
+    string CommandType, string Status, int AttemptCount, string? ResultPayload,
+    string? ErrorMessage, DateTime CreatedAt, DateTime UpdatedAt);
+
+public sealed record BulkCommandSubmitResultDto(
+    bool Succeeded, bool IsForbidden, string? Error,
+    BulkCommandRequestDto? Request, IReadOnlyList<MeterCommandDto>? Commands = null);
+
 public sealed record BillDayDto(string Id, DateOnly Date, double Reading, double Consumption, decimal Cost);
 public sealed record BillDetailsDto(
     string Id, string UserId, string MeterId, string Month, decimal Amount,
-    DateOnly DueDate, string Status, DateOnly? PaidOn, IReadOnlyList<BillDayDto> DailyBreakdown);
+    DateOnly DueDate, string Status, DateOnly? PaidOn, IReadOnlyList<BillDayDto> DailyBreakdown,
+    double OpeningReading = 0, double ClosingReading = 0, double Consumption = 0,
+    decimal TariffRate = 0, string BillingPeriod = "", IReadOnlyList<PaymentTransactionDto>? Payments = null);
 
 public sealed record AlertDto(
     string Id, string ZoneId, string ZoneName, string MeterId,
-    string Title, string Severity, string Status, DateTime CreatedAt);
+    string Title, string Severity, string Status, DateTime CreatedAt,
+    double? Consumption = null, double? Threshold = null);
 
 public sealed record NotificationDto(
     string Id, string UserId, string Title, string Message, string Type, bool Read, DateTime CreatedAt);

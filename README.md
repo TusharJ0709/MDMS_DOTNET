@@ -11,14 +11,17 @@ The Frontend (`MDMS.Web`) remains strictly separated from PostgreSQL and communi
 ```text
 meter_dotnet/
 ├── meter_dotnet.slnx
+├── docker-compose.yml               # 5-service stack: postgres, rabbitmq, mdms-api, mdms-worker, mdms-web
+├── .dockerignore
 ├── db.json                          # Initial development seed dataset
 ├── Frontend/
-│   └── MDMS.Web/                    # ASP.NET Core MVC + Razor Views + Bootstrap 5 + Chart.js + Leaflet
+│   └── MDMS.Web/                    # ASP.NET Core MVC + Razor Views + Bootstrap 5 + Chart.js + Leaflet + Dockerfile
 ├── Backend/
-│   ├── MDMS.Domain/                 # Core entities & concurrency tokens
-│   ├── MDMS.Application/            # DTOs & service interfaces (Read, Command, CSV, Reports)
-│   ├── MDMS.Infrastructure/         # EF Core, PostgreSQL, Identity, JWT, SMTP, CSV, PDF, Repositories
-│   └── MDMS.API/                    # Authenticated & policy-protected REST API controllers
+│   ├── MDMS.Domain/                 # Core entities, RefreshTokens, PaymentTransactions, BulkCommands
+│   ├── MDMS.Application/            # DTOs & service interfaces (Read, Command, Billing, Bulk, CSV, Reports)
+│   ├── MDMS.Infrastructure/         # EF Core, PostgreSQL, Identity, JWT, RabbitMQ, SMTP, CSV, PDF
+│   ├── MDMS.API/                    # Authenticated & policy-protected REST API controllers + Dockerfile
+│   └── MDMS.Worker/                 # Background RabbitMQ consumer & simulated meter command worker + Dockerfile
 └── Tests/
     └── MDMS.Tests/                  # xUnit unit & workflow tests
 ```
@@ -91,4 +94,53 @@ dotnet test Tests/MDMS.Tests/MDMS.Tests.csproj
 ```
 
 ---
+
+## 5. Phase 3 Capabilities & Workflows
+
+- **Simple Fixed-Rate Billing (`POST /api/billing/generate`):** Reads opening and closing `MeterReadings` for a meter and `BillingPeriod` (`YYYY-MM`), computes `Consumption * Billing:FixedTariffPerKwh` (default `5.0`), rejects duplicate bills for the same meter and period (`409 Conflict`), and enforces `ZoneAdmin`/`EnterpriseAdmin` scope.
+- **Dummy / Mock Payment Gateway (`POST /api/bills/{id}/payments/mock`, `GET /api/bills/{id}/payments`):** End-users pay unpaid bills using `UPI`, `Card`, or `Net Banking` (with an optional `SimulateFailure` toggle for demo testing). Persists `PaymentTransactions` with unique reference numbers and updates `Bill.Status` to `Paid` on success.
+- **High-Consumption Alerts (`GET /api/alerts`, `POST/PATCH /api/alerts/{id}/resolve`):** Automatically generates an `Open` alert whenever generated bill consumption strictly exceeds `Alerts:HighConsumptionThresholdKwh` (default `200.0`). `EndUser` sees own meter alerts; `ZoneAdmin` and `EnterpriseAdmin` can acknowledge and resolve alerts within their permitted scope.
+- **Refresh Tokens & `HttpOnly` Cookie (`POST /api/auth/login`, `/api/auth/refresh`, `/api/auth/logout`):** Issues short-lived JWTs (`15` min, `ClockSkew = Zero`) paired with SHA-256 hashed 64-byte refresh tokens in PostgreSQL (`RefreshTokens`), `mdms_refresh_token` `HttpOnly` browser cookie, rotation, reuse detection, and silent refresh in `MDMS.Web`.
+- **Bulk Meter Commands & RabbitMQ Worker (`POST /api/meter-commands/bulk`, `GET /api/meter-commands`):** Admins select multiple meters and queue `PingMeter` or `RequestLatestReading` commands. `MDMS.API` persists `BulkCommandRequest` + `MeterCommand` rows and publishes messages to `mdms.commands.exchange` → `mdms.meter.commands`. `MDMS.Worker` consumes idempotently with `BasicQosAsync(0, 1, false)` and `autoAck: false`, executes simulated handlers, updates PostgreSQL, and acknowledges after commit.
+
+---
+
+## 6. Docker Compose (5-Service Stack)
+
+Run the entire stack (`postgres`, `rabbitmq`, `mdms-api`, `mdms-worker`, `mdms-web`) on a clean machine:
+
+```powershell
+docker compose up --build
+```
+
+- **Web UI:** `http://localhost:5095`
+- **Backend API / Swagger:** `http://localhost:5084/swagger`
+- **RabbitMQ Management UI:** `http://localhost:15672` (`guest` / `guest`)
+
+Stop and remove containers:
+```powershell
+docker compose down
+```
+
+### Running Against an Existing Local RabbitMQ Container
+- **Local `dotnet run`:** Set `RabbitMq:HostName = "localhost"`, `RabbitMq:Port = 5672`, and matching `UserName` / `Password` in `Backend/MDMS.API/appsettings.Development.json` and `Backend/MDMS.Worker/appsettings.Development.json`, then run:
+  ```powershell
+  dotnet run --project Backend/MDMS.API
+  dotnet run --project Backend/MDMS.Worker
+  dotnet run --project Frontend/MDMS.Web
+  ```
+- **Docker containers connecting to host RabbitMQ:** Override `RabbitMq__HostName=host.docker.internal` on `mdms-api` and `mdms-worker` and run `docker compose up --build postgres mdms-api mdms-worker mdms-web`.
+
+### Key Environment Variables
+
+| Service | Variable | Default in Compose |
+|---|---|---|
+| `mdms-api`, `mdms-worker` | `ConnectionStrings__DefaultConnection` | `Host=postgres;Port=5432;Database=mdms_db;Username=postgres;Password=postgres` |
+| `mdms-api`, `mdms-worker` | `RabbitMq__HostName` / `RabbitMq__Port` | `rabbitmq` / `5672` |
+| `mdms-api`, `mdms-worker` | `RabbitMq__UserName` / `RabbitMq__Password` | `guest` / `guest` |
+| `mdms-api` | `Jwt__Key` | Strong ≥32-char signing key |
+| `mdms-api` | `Jwt__AccessTokenMinutes` / `Jwt__RefreshTokenDays` | `15` / `7` |
+| `mdms-api` | `Billing__FixedTariffPerKwh` / `Alerts__HighConsumptionThresholdKwh` | `5.0` / `200.0` |
+| `mdms-web` | `ApiSettings__BaseUrl` | `http://mdms-api:8080/` |
+
 

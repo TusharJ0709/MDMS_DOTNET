@@ -137,6 +137,15 @@ public sealed class BillReadService(ApplicationDbContext db) : IBillReadService
                 d.Cost))
             .ToListAsync(cancellationToken);
 
+        var payments = await db.PaymentTransactions
+            .AsNoTracking()
+            .Where(t => t.BillId == bill.Id)
+            .OrderByDescending(t => t.CreatedAt)
+            .Select(t => new PaymentTransactionDto(
+                t.Id, t.BillId, t.UserId, t.MeterId, t.ReferenceNumber,
+                t.Amount, t.MethodLabel, t.Status, t.FailureReason, t.CreatedAt))
+            .ToListAsync(cancellationToken);
+
         return new BillDetailsDto(
             bill.Id,
             bill.UserId,
@@ -146,6 +155,12 @@ public sealed class BillReadService(ApplicationDbContext db) : IBillReadService
             bill.DueDate,
             bill.Status,
             bill.PaidOn,
-            dailyBreakdown);
+            dailyBreakdown,
+            bill.OpeningReading,
+            bill.ClosingReading,
+            bill.Consumption,
+            bill.TariffRate,
+            string.IsNullOrWhiteSpace(bill.BillingPeriod) ? bill.Month : bill.BillingPeriod,
+            payments);
     }
 }

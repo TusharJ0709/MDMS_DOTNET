@@ -12,6 +12,7 @@ public sealed class BillsController(
     IBillReadService billReadService,
     IMeterReadService meterReadService,
     IOperationsCommandService operationsCommandService,
+    IMockPaymentService mockPaymentService,
     IReportService reportService,
     ICurrentUserContext currentUser,
     IZoneScopeResolver zoneScope) : ControllerBase
@@ -109,5 +110,29 @@ public sealed class BillsController(
         var result = await operationsCommandService.PayBillAsync(id, request?.PaymentReference, ct);
         if (!result.Succeeded) return BadRequest(new { error = result.Error });
         return Ok(result);
+    }
+
+    [HttpPost("{id}/payments/mock")]
+    [ProducesResponseType(typeof(MockPaymentResultDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> PayMock(
+        string id,
+        [FromBody] MockPaymentRequestDto request,
+        CancellationToken ct)
+    {
+        var result = await mockPaymentService.ProcessMockPaymentAsync(id, request, ct);
+        if (result.IsForbidden) return Forbid();
+        if (result.IsNotFound) return NotFound(new ProblemDetails { Title = "Bill not found", Detail = result.Error });
+        if (result.IsConflict) return Conflict(new ProblemDetails { Title = "Bill already paid", Detail = result.Error });
+        return Ok(result);
+    }
+
+    [HttpGet("{id}/payments")]
+    [ProducesResponseType(typeof(IReadOnlyList<PaymentTransactionDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetPayments(string id, CancellationToken ct)
+    {
+        var (notFound, forbidden, items) = await mockPaymentService.GetBillPaymentsAsync(id, ct);
+        if (notFound) return NotFound();
+        if (forbidden) return Forbid();
+        return Ok(items);
     }
 }

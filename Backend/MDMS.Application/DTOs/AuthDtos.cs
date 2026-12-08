@@ -13,7 +13,16 @@ public sealed record AuthUserProfileDto(
 public sealed record LoginResponseDto(
     string AccessToken,
     DateTime ExpiresAtUtc,
-    AuthUserProfileDto User);
+    AuthUserProfileDto User,
+    string? RefreshToken = null,
+    DateTime? RefreshTokenExpiresAtUtc = null);
+
+public sealed record RefreshTokenRequestDto(string? RefreshToken = null);
+
+public sealed record RefreshTokenResultDto(
+    bool Succeeded,
+    string? Error,
+    LoginResponseDto? Auth);
 
 public sealed record ForgotPasswordRequestDto(string Email);
 

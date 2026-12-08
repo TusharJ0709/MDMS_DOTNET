@@ -13,7 +13,9 @@ public sealed class JwtTokenGenerator(IConfiguration config)
         var key = config["Jwt:Key"] ?? throw new InvalidOperationException("Jwt:Key is not configured.");
         var issuer = config["Jwt:Issuer"] ?? "MDMS.API";
         var audience = config["Jwt:Audience"] ?? "MDMS.Web";
-        var expiryMinutes = int.TryParse(config["Jwt:ExpiryMinutes"], out var mins) ? mins : 60;
+        var expiryMinutes = int.TryParse(config["Jwt:AccessTokenMinutes"], out var accessMins) && accessMins > 0
+            ? accessMins
+            : (int.TryParse(config["Jwt:ExpiryMinutes"], out var mins) && mins > 0 ? mins : 15);
 
         var expires = DateTime.UtcNow.AddMinutes(expiryMinutes);
         var domainId = user.DomainUserId ?? user.Id;

@@ -13,6 +13,7 @@ public sealed class AccountController(MdmsApiClient apiClient) : Controller
     private const string OfflineMsg = "Backend API is unavailable. Start MDMS.API and try again.";
 
     [HttpGet("/login")]
+    [HttpGet("/Account/Login")]
     public IActionResult Login()
     {
         if (User.Identity?.IsAuthenticated == true)
@@ -29,6 +30,7 @@ public sealed class AccountController(MdmsApiClient apiClient) : Controller
     }
 
     [HttpPost("/login")]
+    [HttpPost("/Account/Login")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Login(LoginViewModel model, CancellationToken ct)
     {
@@ -36,12 +38,15 @@ public sealed class AccountController(MdmsApiClient apiClient) : Controller
 
         try
         {
-            var auth = await apiClient.LoginAsync(model.Email, model.Password, ct);
+            var (auth, setCookies) = await apiClient.LoginWithCookiesAsync(model.Email, model.Password, ct);
             if (auth is null)
             {
-                ModelState.AddModelError(string.Empty, "Invalid email/password or your account has been deactivated.");
+                ModelState.AddModelError(string.Empty, "Invalid email/password or your account doesn't exist.");
                 return View(model);
             }
+
+            foreach (var setCookie in setCookies)
+                Response.Headers.Append("Set-Cookie", setCookie);
 
             var claims = new List<Claim>
             {
@@ -65,10 +70,14 @@ public sealed class AccountController(MdmsApiClient apiClient) : Controller
                 IsPersistent = model.RememberMe,
                 ExpiresUtc = auth.ExpiresAtUtc
             };
-            props.StoreTokens(
-            [
-                new AuthenticationToken { Name = "access_token", Value = auth.AccessToken }
-            ]);
+            var tokens = new List<AuthenticationToken>
+            {
+                new() { Name = "access_token", Value = auth.AccessToken },
+                new() { Name = "expires_at", Value = auth.ExpiresAtUtc.ToString("O") }
+            };
+            if (!string.IsNullOrWhiteSpace(auth.RefreshToken))
+                tokens.Add(new AuthenticationToken { Name = "refresh_token", Value = auth.RefreshToken });
+            props.StoreTokens(tokens);
 
             Response.Cookies.Delete(RoleSwitcherController.RoleCookieName);
 
@@ -92,9 +101,21 @@ public sealed class AccountController(MdmsApiClient apiClient) : Controller
     }
 
     [HttpPost("/logout")]
+    [HttpPost("/Account/Logout")]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Logout()
+    public async Task<IActionResult> Logout(CancellationToken ct)
     {
+        var refreshCookie = Request.Cookies["mdms_refresh_token"] ?? await HttpContext.GetTokenAsync("refresh_token");
+        try
+        {
+            await apiClient.LogoutAsync(refreshCookie, ct);
+        }
+        catch
+        {
+            // Ensure local browser logout always completes even if backend is unreachable
+        }
+
+        Response.Cookies.Delete("mdms_refresh_token", new CookieOptions { Path = "/" });
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         Response.Cookies.Delete(RoleSwitcherController.RoleCookieName);
         return Redirect("/login");

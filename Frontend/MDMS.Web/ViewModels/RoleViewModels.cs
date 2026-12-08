@@ -51,6 +51,7 @@ public sealed class EndUserMeterDataViewModel
 
 public sealed class EndUserAlertsViewModel
 {
+    public IReadOnlyList<AlertDto> MeterAlerts { get; init; } = [];
     public IReadOnlyList<NotificationDto> Notifications { get; init; } = [];
     public bool UnreadOnly { get; init; }
     public string? Search { get; init; }
@@ -259,5 +260,15 @@ public sealed class EnterpriseSettingsViewModel
 {
     public EnterpriseSettingsDto? Settings { get; set; }
     public string? StatusMessage { get; set; }
+    public string? ErrorMessage { get; init; }
+}
+
+public sealed class BulkCommandsViewModel
+{
+    public string ScopeLabel { get; init; } = string.Empty;
+    public IReadOnlyList<MeterDto> AvailableMeters { get; init; } = [];
+    public IReadOnlyList<BulkCommandRequestDto> Requests { get; init; } = [];
+    public BulkCommandRequestDto? SelectedRequest { get; init; }
+    public IReadOnlyList<MeterCommandDto> Commands { get; init; } = [];
     public string? ErrorMessage { get; init; }
 }

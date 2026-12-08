@@ -185,9 +185,29 @@ public sealed class MdmsApiClient(HttpClient http)
     // Auth
     public async Task<LoginResponseDto?> LoginAsync(string email, string password, CancellationToken ct = default)
     {
+        var (auth, _) = await LoginWithCookiesAsync(email, password, ct);
+        return auth;
+    }
+
+    public async Task<(LoginResponseDto? Auth, IReadOnlyList<string> SetCookies)> LoginWithCookiesAsync(string email, string password, CancellationToken ct = default)
+    {
         using var response = await _http.PostAsJsonAsync("api/auth/login", new { Email = email, Password = password }, ct);
-        if (!response.IsSuccessStatusCode) return null;
-        return await response.Content.ReadFromJsonAsync<LoginResponseDto>(cancellationToken: ct);
+        if (!response.IsSuccessStatusCode) return (null, []);
+        var cookies = response.Headers.TryGetValues("Set-Cookie", out var vals) ? vals.ToList() : [];
+        var auth = await response.Content.ReadFromJsonAsync<LoginResponseDto>(cancellationToken: ct);
+        return (auth, cookies);
+    }
+
+    public async Task LogoutAsync(string? refreshToken, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, "api/auth/logout")
+        {
+            Content = JsonContent.Create(new { RefreshToken = refreshToken })
+        };
+        if (!string.IsNullOrWhiteSpace(refreshToken))
+            req.Headers.Add("Cookie", $"mdms_refresh_token={Uri.EscapeDataString(refreshToken)}");
+
+        using var _ = await _http.SendAsync(req, ct);
     }
 
     public async Task<(bool Ok, string? Error)> ForgotPasswordAsync(string email, CancellationToken ct = default)
@@ -222,7 +242,9 @@ public sealed class MdmsApiClient(HttpClient http)
     public sealed record LoginResponseDto(
         string AccessToken,
         DateTime ExpiresAtUtc,
-        AuthUserProfileDto User);
+        AuthUserProfileDto User,
+        string? RefreshToken = null,
+        DateTime? RefreshTokenExpiresAtUtc = null);
 
     // Zone Commands
     public async Task<(bool Ok, string? Error)> CreateZoneAsync(
@@ -418,6 +440,58 @@ public sealed class MdmsApiClient(HttpClient http)
         if (response.IsSuccessStatusCode) return (true, null);
         return (false, await ExtractErrorAsync(response, "Failed to process payment.", ct));
     }
+
+    public async Task<(bool Ok, string? Error, GenerateBillResultDto? Result)> GenerateBillAsync(
+        string meterId, string billingPeriod, DateOnly? fromDate = null, DateOnly? toDate = null, CancellationToken ct = default)
+    {
+        using var response = await _http.PostAsJsonAsync("api/billing/generate",
+            new { MeterId = meterId, BillingPeriod = billingPeriod, FromDate = fromDate, ToDate = toDate }, ct);
+        if (response.IsSuccessStatusCode)
+        {
+            var res = await response.Content.ReadFromJsonAsync<GenerateBillResultDto>(cancellationToken: ct);
+            return (true, null, res);
+        }
+        return (false, await ExtractErrorAsync(response, "Failed to generate bill.", ct), null);
+    }
+
+    public async Task<(bool Ok, string? Error, MockPaymentResultDto? Result)> MockPayBillAsync(
+        string billId, string methodLabel, bool simulateFailure = false, CancellationToken ct = default)
+    {
+        using var response = await _http.PostAsJsonAsync($"api/bills/{Uri.EscapeDataString(billId)}/payments/mock",
+            new { MethodLabel = methodLabel, SimulateFailure = simulateFailure }, ct);
+        if (response.IsSuccessStatusCode)
+        {
+            var res = await response.Content.ReadFromJsonAsync<MockPaymentResultDto>(cancellationToken: ct);
+            return (res?.Succeeded ?? false, res?.Error, res);
+        }
+        return (false, await ExtractErrorAsync(response, "Failed to process payment.", ct), null);
+    }
+
+    public async Task<IReadOnlyList<PaymentTransactionDto>> GetBillPaymentsAsync(string billId, CancellationToken ct = default) =>
+        await _http.GetFromJsonAsync<List<PaymentTransactionDto>>($"api/bills/{Uri.EscapeDataString(billId)}/payments", ct) ?? [];
+
+    // Bulk Meter Commands (Phase 3)
+    public async Task<(bool Ok, string? Error, BulkCommandSubmitResultDto? Result)> SubmitBulkCommandAsync(
+        string commandType, IEnumerable<string> meterIds, CancellationToken ct = default)
+    {
+        using var response = await _http.PostAsJsonAsync("api/meter-commands/bulk",
+            new { CommandType = commandType, MeterIds = meterIds.ToList() }, ct);
+        if (response.IsSuccessStatusCode)
+        {
+            var res = await response.Content.ReadFromJsonAsync<BulkCommandSubmitResultDto>(cancellationToken: ct);
+            return (true, null, res);
+        }
+        return (false, await ExtractErrorAsync(response, "Failed to submit bulk command.", ct), null);
+    }
+
+    public async Task<IReadOnlyList<BulkCommandRequestDto>> GetBulkCommandRequestsAsync(CancellationToken ct = default) =>
+        await _http.GetFromJsonAsync<List<BulkCommandRequestDto>>("api/meter-commands", ct) ?? [];
+
+    public Task<BulkCommandRequestDto?> GetBulkCommandRequestByIdAsync(string requestId, CancellationToken ct = default) =>
+        GetOrNullAsync<BulkCommandRequestDto>($"api/meter-commands/{Uri.EscapeDataString(requestId)}", ct);
+
+    public async Task<IReadOnlyList<MeterCommandDto>> GetBulkCommandItemsAsync(string requestId, CancellationToken ct = default) =>
+        await _http.GetFromJsonAsync<List<MeterCommandDto>>($"api/meter-commands/{Uri.EscapeDataString(requestId)}/commands", ct) ?? [];
 
     public async Task<(bool Ok, string? Error)> SaveZoneSettingsAsync(
         string? zoneId, double highConsumption, double lowConsumption, int abnormalFrequencyHours, int inactiveMeterDays, bool emailEnabled, bool smsEnabled, CancellationToken ct = default)
