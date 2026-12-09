@@ -1,19 +1,45 @@
-@{ ViewData["Title"] = "Check Your Email"; }
-<div class="row justify-content-center py-4">
-    <div class="col-md-5">
-        <div class="card shadow-sm p-4 text-center">
-            <h4 class="fw-bold">Check Your Email</h4>
-            <p class="text-muted small">If an active account exists for <strong>@ViewBag.Email</strong>, password reset instructions have been sent to your inbox.</p>
-            <div class="d-flex gap-2 justify-content-center mt-3">
-                @if (!string.IsNullOrWhiteSpace(ViewBag.Email as string))
-                {
-                    <form asp-action="ForgotPassword" method="post" class="d-inline">
-                        <input type="hidden" name="Email" value="@ViewBag.Email" />
-                        <button type="submit" class="btn btn-outline-primary btn-sm">Resend Email</button>
-                    </form>
-                }
-                <a href="/login" class="btn btn-primary btn-sm">Back to Login</a>
-            </div>
+@{
+    ViewData["Title"] = "Check Your Email";
+    var email = ViewBag.Email as string;
+}
+
+<div class="mdms-auth-page">
+    <a class="mdms-brand mdms-auth-brand text-decoration-none" asp-controller="Home" asp-action="Index" aria-label="MDMS home">
+        <span class="mdms-brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" focusable="false"><path d="M5 18V9m7 9V5m7 13v-6M3.5 18.5h17" /></svg>
+        </span>
+        <span>MDMS</span>
+    </a>
+
+    <section class="mdms-auth-card mdms-auth-confirmation" aria-labelledby="checkEmailTitle">
+        <div class="mdms-auth-state-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" focusable="false">
+                <rect x="3.5" y="5" width="17" height="14" rx="2" />
+                <path d="m4.5 7 7.5 6 7.5-6" />
+            </svg>
         </div>
-    </div>
+
+        <div class="mdms-auth-heading">
+            <span class="mdms-auth-eyebrow">Password reset</span>
+            <h1 id="checkEmailTitle">Check your email</h1>
+            <p>If an active account exists for this address, a password reset link has been sent.</p>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(email))
+        {
+            <div class="mdms-auth-email" title="@email">@email</div>
+        }
+
+        <a asp-controller="Account" asp-action="Login" class="btn btn-primary w-100">Back to sign in</a>
+
+        @if (!string.IsNullOrWhiteSpace(email))
+        {
+            <form asp-controller="Account" asp-action="ForgotPassword" method="post" class="mdms-auth-footer">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="Email" value="@email" />
+                <span>Didn’t receive it?</span>
+                <button type="submit" class="btn btn-link p-0 align-baseline">Send another link</button>
+            </form>
+        }
+    </section>
 </div>

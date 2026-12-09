@@ -213,12 +213,28 @@ a { text-underline-offset: 3px; }
 .mdms-auth-main { display: flex; min-height: 100vh; align-items: center; justify-content: center; padding: 32px 20px !important; }
 .mdms-auth-page { width: min(100%, 420px); margin-inline: auto; }
 .mdms-auth-card { padding: clamp(26px, 5vw, 38px); border: 1px solid var(--mdms-border); border-radius: 14px; background: var(--mdms-surface); box-shadow: 0 10px 34px rgb(18 43 53 / 7%); }
-.mdms-auth-brand { margin-bottom: 34px; }
+.mdms-auth-brand { margin: 0 0 24px 2px; }
 .mdms-auth-heading { margin-bottom: 26px; }
 .mdms-auth-heading h1 { margin: 0 0 6px; font-size: 1.6rem; font-weight: 700; letter-spacing: -0.04em; }
 .mdms-auth-heading p { margin: 0; color: var(--mdms-muted); font-size: 0.94rem; }
 .mdms-auth-card .form-control { min-height: 46px; }
+.mdms-auth-card .form-label { margin-bottom: 7px; color: var(--mdms-ink-soft); font-size: 0.9rem; font-weight: 600; }
+.mdms-auth-card .form-text { margin-top: 7px; color: var(--mdms-muted); font-size: 0.78rem; line-height: 1.45; }
+.mdms-password-control > .form-control { min-width: 0; }
+.mdms-password-toggle { min-width: 68px; font-size: 0.86rem; }
+.mdms-auth-readonly { background: var(--mdms-canvas) !important; }
 .mdms-auth-card .btn-primary { min-height: 46px; margin-top: 2px; }
+.mdms-auth-eyebrow { display: block; margin-bottom: 8px; color: var(--mdms-green); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; }
+.mdms-auth-footer { display: flex; align-items: center; justify-content: center; gap: 5px; margin: 22px 0 0; color: var(--mdms-muted); font-size: 0.87rem; }
+.mdms-auth-footer a, .mdms-auth-footer .btn-link { color: var(--mdms-green); font-weight: 600; text-decoration: none; }
+.mdms-auth-footer a:hover, .mdms-auth-footer .btn-link:hover { color: var(--mdms-green-dark); text-decoration: underline; }
+.mdms-auth-confirmation { text-align: center; }
+.mdms-auth-confirmation .mdms-auth-heading { margin-bottom: 20px; }
+.mdms-auth-confirmation .mdms-auth-state-icon { display: grid; width: 56px; height: 56px; margin: 0 auto 20px; place-items: center; border: 1px solid #cce8dc; border-radius: 50%; color: var(--mdms-green); background: #edf8f3; }
+.mdms-auth-state-icon svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.mdms-auth-email { overflow-wrap: anywhere; margin: 0 0 22px; padding: 11px 14px; border: 1px solid var(--mdms-border); border-radius: 8px; color: var(--mdms-ink); background: var(--mdms-canvas); font-size: 0.9rem; font-weight: 600; }
+[data-bs-theme="dark"] .mdms-auth-confirmation .mdms-auth-state-icon { border-color: #33534b; color: #a4e8ce; background: #1d3d36; }
+[data-bs-theme="dark"] .mdms-auth-readonly { color: var(--mdms-ink-soft); }
 
 [data-bs-theme="dark"] {
   color-scheme: dark;
