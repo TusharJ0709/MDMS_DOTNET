@@ -119,7 +119,7 @@ else
 <!-- Add Zone Modal -->
 <div class="modal fade" id="addZoneModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
-        <form asp-controller="Enterprise" asp-action="CreateZone" method="post" class="modal-content">
+        <form asp-controller="Enterprise" asp-action="CreateZone" method="post" class="modal-content" data-place-form data-create-zone="true">
             @Html.AntiForgeryToken()
             <div class="modal-header">
                 <h5 class="modal-title">Add New Service Zone</h5>
@@ -147,26 +147,29 @@ else
                         <input name="adminId" class="form-control" placeholder="Admin Email or User ID (optional)" />
                     }
                 </div>
+                <div class="mb-3">
+                    <label class="form-label" for="newZonePlaceQuery">Find a place in India <span class="text-danger">*</span></label>
+                    <div class="input-group">
+                        <input id="newZonePlaceQuery" class="form-control" data-place-query placeholder="Search city, town, district or postcode" autocomplete="off" />
+                        <button type="button" class="btn btn-outline-primary" data-place-search>Search</button>
+                    </div>
+                    <div class="form-text">Choose a result to fill the location and map coordinates.</div>
+                    <div class="small mt-2" data-place-status role="status" aria-live="polite"></div>
+                    <div class="list-group mt-2" data-place-results></div>
+                    <div class="form-text">Search data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>.</div>
+                </div>
                 <div class="row g-2 mb-2">
                     <div class="col-md-7">
-                        <label class="form-label">Location <span class="text-danger">*</span></label>
-                        <input name="location" class="form-control" required placeholder="District / City" />
+                        <label class="form-label">Selected location</label>
+                        <input name="location" class="form-control" required readonly placeholder="Select a search result above" />
                     </div>
                     <div class="col-md-5">
                         <label class="form-label">Pincode <span class="text-danger">*</span></label>
-                        <input name="pincode" class="form-control" required pattern="[0-9]{6}" placeholder="576201" />
+                        <input name="pincode" class="form-control" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="576201" />
                     </div>
                 </div>
-                <div class="row g-2 mb-2">
-                    <div class="col-md-6">
-                        <label class="form-label">Latitude</label>
-                        <input name="latitude" type="number" step="any" class="form-control" placeholder="13.6316" />
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">Longitude</label>
-                        <input name="longitude" type="number" step="any" class="form-control" placeholder="74.6900" />
-                    </div>
-                </div>
+                <input name="latitude" type="hidden" data-place-latitude />
+                <input name="longitude" type="hidden" data-place-longitude />
                 <div class="mb-2">
                     <label class="form-label">Description</label>
                     <textarea name="description" class="form-control" rows="2" placeholder="Operational coverage details"></textarea>
@@ -183,7 +186,7 @@ else
 <!-- Edit Zone Modal -->
 <div class="modal fade" id="editZoneModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
-        <form asp-controller="Enterprise" asp-action="UpdateZone" method="post" class="modal-content">
+        <form asp-controller="Enterprise" asp-action="UpdateZone" method="post" class="modal-content" data-place-form>
             @Html.AntiForgeryToken()
             <input type="hidden" name="zoneId" id="editZoneId" />
             <div class="modal-header">
@@ -213,15 +216,14 @@ else
                     }
                 </div>
                 <div class="row g-2 mb-2">
+                    <div class="col-md-7">
+                        <label class="form-label">Find a place in India</label>
+                        <div class="input-group">
+                            <input id="editZonePlaceQuery" class="form-control" data-place-query placeholder="Search city, town, district or postcode" autocomplete="off" />
+                            <button type="button" class="btn btn-outline-primary" data-place-search>Search</button>
+                        </div>
+                    </div>
                     <div class="col-md-5">
-                        <label class="form-label">Location <span class="text-danger">*</span></label>
-                        <input name="location" id="editZoneLocation" class="form-control" required />
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label">Pincode <span class="text-danger">*</span></label>
-                        <input name="pincode" id="editZonePincode" class="form-control" required pattern="[0-9]{6}" />
-                    </div>
-                    <div class="col-md-3">
                         <label class="form-label">Status</label>
                         <select name="status" id="editZoneStatus" class="form-select">
                             <option value="Active">Active</option>
@@ -229,16 +231,21 @@ else
                         </select>
                     </div>
                 </div>
-                <div class="row g-2 mb-2">
-                    <div class="col-md-6">
-                        <label class="form-label">Latitude</label>
-                        <input name="latitude" id="editZoneLat" type="number" step="any" class="form-control" />
+                <div class="small mt-1" data-place-status role="status" aria-live="polite">Search for a new place to update the location and map pin.</div>
+                <div class="list-group mt-2" data-place-results></div>
+                <div class="form-text">Search data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>.</div>
+                <div class="row g-2 mt-2 mb-2">
+                    <div class="col-md-7">
+                        <label class="form-label">Selected location <span class="text-danger">*</span></label>
+                        <input name="location" id="editZoneLocation" class="form-control" required readonly />
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label">Longitude</label>
-                        <input name="longitude" id="editZoneLng" type="number" step="any" class="form-control" />
+                    <div class="col-md-5">
+                        <label class="form-label">Pincode <span class="text-danger">*</span></label>
+                        <input name="pincode" id="editZonePincode" class="form-control" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" />
                     </div>
                 </div>
+                <input name="latitude" id="editZoneLat" type="hidden" data-place-latitude />
+                <input name="longitude" id="editZoneLng" type="hidden" data-place-longitude />
                 <div class="mb-2">
                     <label class="form-label">Description</label>
                     <textarea name="description" id="editZoneDescription" class="form-control" rows="2"></textarea>
@@ -254,6 +261,104 @@ else
 
 @section Scripts {
     <script>
+        let nextPlaceSearchAt = 0;
+
+        function configurePlaceForm(form) {
+            const searchButton = form.querySelector('[data-place-search]');
+            const queryInput = form.querySelector('[data-place-query]');
+            const resultList = form.querySelector('[data-place-results]');
+            const status = form.querySelector('[data-place-status]');
+            const locationInput = form.querySelector('[name="location"]');
+            const pincodeInput = form.querySelector('[name="pincode"]');
+            const latitudeInput = form.querySelector('[data-place-latitude]');
+            const longitudeInput = form.querySelector('[data-place-longitude]');
+
+            const search = async () => {
+                const query = queryInput.value.trim();
+                if (!query) {
+                    status.textContent = 'Enter a city, town, district or postcode to search.';
+                    queryInput.focus();
+                    return;
+                }
+                if (Date.now() < nextPlaceSearchAt) {
+                    status.textContent = 'Please wait a moment before searching again.';
+                    return;
+                }
+
+                nextPlaceSearchAt = Date.now() + 1100;
+                searchButton.disabled = true;
+                searchButton.textContent = 'Searching…';
+                status.textContent = 'Searching Indian places…';
+                resultList.replaceChildren();
+
+                try {
+                    const url = new URL('https://nominatim.openstreetmap.org/search');
+                    url.search = new URLSearchParams({
+                        format: 'jsonv2',
+                        addressdetails: '1',
+                        countrycodes: 'in',
+                        limit: '5',
+                        q: `${query}, India`
+                    });
+                    const response = await fetch(url, { headers: { 'Accept-Language': 'en' } });
+                    if (!response.ok) throw new Error('Place search is unavailable right now. Try again shortly.');
+                    const places = await response.json();
+                    if (!places.length) {
+                        status.textContent = 'No matching places found in India. Try a nearby city or postcode.';
+                        return;
+                    }
+
+                    status.textContent = 'Choose the correct place from the results:';
+                    for (const place of places) {
+                        const option = document.createElement('button');
+                        option.type = 'button';
+                        option.className = 'list-group-item list-group-item-action small';
+                        option.textContent = place.display_name;
+                        option.addEventListener('click', () => {
+                            const address = place.address || {};
+                            const locality = address.city || address.town || address.village || address.municipality || address.county || place.name || place.display_name.split(',')[0];
+                            const state = address.state || address.state_district;
+                            locationInput.value = state ? `${locality}, ${state}` : locality;
+                            if (address.postcode) {
+                                const postcode = address.postcode.match(/\b\d{6}\b/);
+                                if (postcode) pincodeInput.value = postcode[0];
+                            }
+                            latitudeInput.value = place.lat;
+                            longitudeInput.value = place.lon;
+                            status.textContent = `Location selected. Coordinates: ${Number(place.lat).toFixed(5)}, ${Number(place.lon).toFixed(5)}.`;
+                            resultList.replaceChildren();
+                        });
+                        resultList.append(option);
+                    }
+                } catch (error) {
+                    status.textContent = error.message || 'Could not search places. Check your connection and retry.';
+                } finally {
+                    searchButton.disabled = false;
+                    searchButton.textContent = 'Search';
+                }
+            };
+
+            searchButton.addEventListener('click', search);
+            queryInput.addEventListener('keydown', event => {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    search();
+                }
+            });
+            form.addEventListener('submit', event => {
+                const latitude = latitudeInput.value.trim();
+                const longitude = longitudeInput.value.trim();
+                const needsCoordinates = form.dataset.createZone === 'true' || latitude || longitude;
+                if (needsCoordinates && (!latitude || !longitude || !Number.isFinite(Number(latitude)) || !Number.isFinite(Number(longitude)))) {
+                    event.preventDefault();
+                    status.textContent = 'Search for and select a place before saving this zone.';
+                    queryInput.focus();
+                }
+            });
+        }
+
+        document.querySelectorAll('[data-place-form]').forEach(configurePlaceForm);
+
         const editZoneModal = document.getElementById('editZoneModal');
         if (editZoneModal) {
             editZoneModal.addEventListener('show.bs.modal', event => {
@@ -267,6 +372,9 @@ else
                 document.getElementById('editZoneAdmin').value = btn.getAttribute('data-zone-admin') || '';
                 document.getElementById('editZoneLat').value = btn.getAttribute('data-zone-lat') || '';
                 document.getElementById('editZoneLng').value = btn.getAttribute('data-zone-lng') || '';
+                document.getElementById('editZonePlaceQuery').value = '';
+                document.querySelector('#editZoneModal [data-place-results]').replaceChildren();
+                document.querySelector('#editZoneModal [data-place-status]').textContent = 'Search for a new place to update the location and map pin.';
             });
         }
     </script>

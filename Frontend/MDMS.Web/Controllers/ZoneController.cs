@@ -13,6 +13,16 @@ public sealed class ZoneController(MdmsApiClient api) : Controller
 {
     private const string OfflineMsg = "Backend API is unavailable. Start MDMS.API and click Retry.";
 
+    private async Task<string?> GetAssignedZoneIdAsync(CancellationToken ct)
+    {
+        var zoneId = User.FindFirst("zone_id")?.Value;
+        if (!string.IsNullOrWhiteSpace(zoneId))
+            return zoneId;
+
+        var dashboard = await api.GetZoneDashboardAsync(ct: ct);
+        return dashboard?.ZoneId;
+    }
+
     [HttpGet]
     public async Task<IActionResult> Dashboard(CancellationToken ct)
     {
@@ -311,7 +321,7 @@ public sealed class ZoneController(MdmsApiClient api) : Controller
     {
         try
         {
-            var zoneId = User.FindFirst("zone_id")?.Value ?? string.Empty;
+            var zoneId = await GetAssignedZoneIdAsync(ct) ?? string.Empty;
             var (ok, err) = await api.CreateMeterAsync(meterId, ownerId, zoneId, tariffCategory, address, initialReading, ct);
             TempData[ok ? "Success" : "Error"] = ok ? "Meter provisioned successfully." : (err ?? "Could not create meter.");
         }
@@ -329,7 +339,7 @@ public sealed class ZoneController(MdmsApiClient api) : Controller
     {
         try
         {
-            var zoneId = User.FindFirst("zone_id")?.Value ?? string.Empty;
+            var zoneId = await GetAssignedZoneIdAsync(ct) ?? string.Empty;
             var (ok, err) = await api.UpdateMeterAsync(meterId, ownerId, zoneId, tariffCategory, address, status, ct);
             TempData[ok ? "Success" : "Error"] = ok ? $"Meter {meterId} updated." : (err ?? "Could not update meter.");
         }
@@ -473,9 +483,20 @@ public sealed class ZoneController(MdmsApiClient api) : Controller
     public async Task<IActionResult> CreateCustomer(
         string name, string email, string phone, string? initialPassword, CancellationToken ct)
     {
+        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(email))
+        {
+            TempData["Error"] = "Customer name and email are required.";
+            return RedirectToAction(nameof(Users));
+        }
+
         try
         {
-            var zoneId = User.FindFirst("zone_id")?.Value;
+            var zoneId = await GetAssignedZoneIdAsync(ct);
+            if (string.IsNullOrWhiteSpace(zoneId))
+            {
+                TempData["Error"] = "Your Zone Admin account has no assigned zone. Ask an Enterprise Admin to assign one, then sign in again.";
+                return RedirectToAction(nameof(Users));
+            }
             var (ok, err) = await api.CreateCustomerAsync(name, email, phone, "end-user", zoneId, initialPassword, ct);
             TempData[ok ? "Success" : "Error"] = ok
                 ? $"Customer '{name}' registered.{(string.IsNullOrWhiteSpace(err) ? string.Empty : $" {err}")}"
@@ -495,7 +516,7 @@ public sealed class ZoneController(MdmsApiClient api) : Controller
     {
         try
         {
-            var zoneId = User.FindFirst("zone_id")?.Value;
+            var zoneId = await GetAssignedZoneIdAsync(ct);
             var (ok, err) = await api.UpdateCustomerAsync(userId, name, email, phone, zoneId, status, ct: ct);
             TempData[ok ? "Success" : "Error"] = ok ? $"Customer '{name}' updated." : (err ?? "Could not update customer.");
         }

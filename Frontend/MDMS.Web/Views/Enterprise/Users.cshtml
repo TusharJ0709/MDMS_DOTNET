@@ -154,14 +154,14 @@
                 <div class="mb-2"><label class="form-label">Phone</label><input name="phone" class="form-control" placeholder="+91 9845000000" /></div>
                 <div class="mb-2">
                     <label class="form-label">Role <span class="text-danger">*</span></label>
-                    <select name="role" class="form-select" required>
+                    <select name="role" id="newAdminRole" class="form-select" required>
                         <option value="zone-admin">Zone Admin</option>
                         <option value="enterprise">Enterprise Admin</option>
                     </select>
                 </div>
-                <div class="mb-2">
+                <div class="mb-2" id="newAdminZoneField">
                     <label class="form-label">Assigned Zone (required for Zone Admin)</label>
-                    <select name="zoneId" class="form-select">
+                    <select name="zoneId" id="newAdminZone" class="form-select">
                         <option value="">-- Organisation-wide (Enterprise) --</option>
                         @foreach (var z in Model.Zones)
                         {
@@ -233,6 +233,20 @@
             type: 'doughnut',
             data: { labels: ['Active', 'Deactivated'], datasets: [{ data: [@Model.ActiveCount, @Model.InactiveCount], backgroundColor: ['#198754', '#6c757d'] }] }
         });
+
+        const newAdminRole = document.getElementById('newAdminRole');
+        const newAdminZone = document.getElementById('newAdminZone');
+        const newAdminZoneField = document.getElementById('newAdminZoneField');
+        function updateNewAdminZoneRequirement() {
+            const isZoneAdmin = newAdminRole?.value === 'zone-admin';
+            if (newAdminZoneField) newAdminZoneField.hidden = !isZoneAdmin;
+            if (newAdminZone) {
+                newAdminZone.required = isZoneAdmin;
+                if (!isZoneAdmin) newAdminZone.value = '';
+            }
+        }
+        newAdminRole?.addEventListener('change', updateNewAdminZoneRequirement);
+        updateNewAdminZoneRequirement();
 
         document.getElementById('selectAllEntUsers')?.addEventListener('change', function () {
             document.querySelectorAll('.ent-user-chk').forEach(c => c.checked = this.checked);

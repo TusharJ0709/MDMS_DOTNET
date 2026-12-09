@@ -18,6 +18,9 @@ public sealed class ZoneCommandService(
         if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.Location))
             return new ZoneCommandResultDto(false, "Zone name and location are required.", null);
 
+        if (!IsValidIndiaLocation(request.Latitude, request.Longitude))
+            return new ZoneCommandResultDto(false, "Select a valid place in India to set the zone map location.", null);
+
         var trimmedName = request.Name.Trim();
         if (await db.Zones.AnyAsync(z => z.Name.ToLower() == trimmedName.ToLower(), ct))
             return new ZoneCommandResultDto(false, $"A zone named '{trimmedName}' already exists.", null);
@@ -26,7 +29,7 @@ public sealed class ZoneCommandService(
         var zoneId = $"zone-{slug}-{Guid.NewGuid().ToString("N")[..4]}";
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var assignment = await ResolveAndAssignAdminAsync(zoneId, request.AdminId, ct);
+        var assignment = await ResolveAndAssignAdminAsync(zoneId, request.AdminId, null, ct);
         if (!assignment.Succeeded)
             return new ZoneCommandResultDto(false, assignment.Error, null);
 
@@ -65,8 +68,13 @@ public sealed class ZoneCommandService(
         if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.Location))
             return new ZoneCommandResultDto(false, "Zone name and location are required.", zoneId);
 
+        var nextLatitude = request.Latitude ?? zone.Latitude;
+        var nextLongitude = request.Longitude ?? zone.Longitude;
+        if (!IsValidIndiaLocation(nextLatitude, nextLongitude))
+            return new ZoneCommandResultDto(false, "Select a valid place in India to set the zone map location.", zoneId);
+
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var assignment = await ResolveAndAssignAdminAsync(zone.Id, request.AdminId, ct);
+        var assignment = await ResolveAndAssignAdminAsync(zone.Id, request.AdminId, zone.AdminId, ct);
         if (!assignment.Succeeded)
             return new ZoneCommandResultDto(false, assignment.Error, zoneId);
 
@@ -126,10 +134,15 @@ public sealed class ZoneCommandService(
     }
 
     private async Task<(bool Succeeded, string? Error, string AdminId, string AdminName)> ResolveAndAssignAdminAsync(
-        string zoneId, string? adminInput, CancellationToken ct)
+        string zoneId, string? adminInput, string? currentAdminId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(adminInput))
-            return (true, null, string.Empty, string.Empty);
+        {
+            var clearResult = await ClearZoneAdminScopeAsync(currentAdminId, zoneId, ct);
+            return clearResult.Succeeded
+                ? (true, null, string.Empty, string.Empty)
+                : (false, clearResult.Error, string.Empty, string.Empty);
+        }
 
         var trimmed = adminInput.Trim();
 
@@ -147,6 +160,27 @@ public sealed class ZoneCommandService(
             !string.Equals(identityUser.Role, "ZoneAdmin", StringComparison.OrdinalIgnoreCase))
             return (false, "Only a Zone Admin account can be assigned as the zone administrator.", string.Empty, string.Empty);
 
+        if (!string.Equals(domainUser.Status, "Active", StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(identityUser.Status, "Active", StringComparison.OrdinalIgnoreCase))
+            return (false, "Only an active Zone Admin account can be assigned to a zone.", string.Empty, string.Empty);
+
+        if (!string.IsNullOrWhiteSpace(currentAdminId) &&
+            !string.Equals(currentAdminId, domainUser.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            var clearResult = await ClearZoneAdminScopeAsync(currentAdminId, zoneId, ct);
+            if (!clearResult.Succeeded)
+                return (false, clearResult.Error, string.Empty, string.Empty);
+        }
+
+        var previousZones = await db.Zones
+            .Where(zone => zone.Id != zoneId && zone.AdminId == domainUser.Id)
+            .ToListAsync(ct);
+        foreach (var previousZone in previousZones)
+        {
+            previousZone.AdminId = string.Empty;
+            previousZone.AdminName = string.Empty;
+        }
+
         domainUser.ZoneId = zoneId;
 
         identityUser.ZoneId = zoneId;
@@ -159,4 +193,40 @@ public sealed class ZoneCommandService(
 
         return (true, null, domainUser.Id, domainUser.Name);
     }
+
+    private async Task<(bool Succeeded, string? Error)> ClearZoneAdminScopeAsync(
+        string? adminId, string zoneId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(adminId))
+            return (true, null);
+
+        var domainUser = await db.AppUsers.FirstOrDefaultAsync(user => user.Id == adminId, ct);
+        if (domainUser is null)
+        {
+            var identityById = await userManager.Users.FirstOrDefaultAsync(user => user.Id == adminId, ct);
+            if (identityById is not null)
+                domainUser = await db.AppUsers.FirstOrDefaultAsync(
+                    user => user.Id == identityById.DomainUserId || user.Email == identityById.Email, ct);
+        }
+        if (domainUser is null)
+            return (true, null);
+
+        if (string.Equals(domainUser.ZoneId, zoneId, StringComparison.OrdinalIgnoreCase))
+            domainUser.ZoneId = null;
+
+        var identityUser = await userManager.Users.FirstOrDefaultAsync(
+            user => user.DomainUserId == domainUser.Id || user.Email == domainUser.Email, ct);
+        if (identityUser is not null && string.Equals(identityUser.ZoneId, zoneId, StringComparison.OrdinalIgnoreCase))
+        {
+            identityUser.ZoneId = null;
+            var update = await userManager.UpdateAsync(identityUser);
+            if (!update.Succeeded)
+                return (false, $"Could not remove the previous Zone Admin's scope: {string.Join("; ", update.Errors.Select(error => error.Description))}");
+        }
+
+        return (true, null);
+    }
+
+    private static bool IsValidIndiaLocation(double? latitude, double? longitude) =>
+        latitude is >= 6.5 and <= 37.7 && longitude is >= 68.0 and <= 97.5;
 }

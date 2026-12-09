@@ -34,17 +34,23 @@ public sealed class MeterCommandService(
         var owner = await db.AppUsers.FirstOrDefaultAsync(
             u => u.Id == ownerInput || u.Email.ToLower() == ownerInput.ToLower(), ct);
         if (owner is null)
-            return new EntityCommandResultDto(false, "Selected consumer does not exist.", null);
+            return new EntityCommandResultDto(false, "Selected customer does not exist. Register the customer in this zone first.", null);
+
+        if (!string.Equals(owner.Role, "end-user", StringComparison.OrdinalIgnoreCase))
+            return new EntityCommandResultDto(false, "A meter can only be assigned to a registered End-User customer.", null);
+
+        if (!string.Equals(owner.Status, "Active", StringComparison.OrdinalIgnoreCase))
+            return new EntityCommandResultDto(false, "The selected customer account is inactive. Activate it before provisioning a meter.", null);
 
         // Enforce meter-zone consistency: owner belonging to another zone cannot own a meter in a different zone
-        if (!string.IsNullOrWhiteSpace(owner.ZoneId) &&
+        if (string.IsNullOrWhiteSpace(owner.ZoneId) ||
             !string.Equals(owner.ZoneId, zone.Id, StringComparison.OrdinalIgnoreCase))
         {
             return new EntityCommandResultDto(false, $"Consumer '{owner.Email}' belongs to zone '{owner.ZoneId}', not '{zone.Id}'.", null);
         }
 
         var meterId = string.IsNullOrWhiteSpace(request.MeterId)
-            ? $"MTR-{Random.Shared.Next(10000, 99999)}"
+            ? $"MTR-{Guid.NewGuid():N}"[..16].ToUpperInvariant()
             : request.MeterId.Trim().ToUpperInvariant();
 
         if (await db.Meters.AnyAsync(m => m.Id == meterId, ct))
@@ -108,13 +114,23 @@ public sealed class MeterCommandService(
         if (zone is null)
             return new EntityCommandResultDto(false, "Target zone not found.", meterId);
 
+        if (string.IsNullOrWhiteSpace(request.OwnerId))
+            return new EntityCommandResultDto(false, "A registered customer must be selected.", meterId);
+
         var ownerInput = request.OwnerId.Trim();
         var owner = await db.AppUsers.FirstOrDefaultAsync(
             u => u.Id == ownerInput || u.Email.ToLower() == ownerInput.ToLower(), ct);
         if (owner is null)
             return new EntityCommandResultDto(false, "Selected consumer not found.", meterId);
 
-        if (!string.IsNullOrWhiteSpace(owner.ZoneId) &&
+        if (!string.Equals(owner.Role, "end-user", StringComparison.OrdinalIgnoreCase))
+            return new EntityCommandResultDto(false, "Meters can only be assigned to End-User customers.", meterId);
+
+        if (!string.Equals(owner.Status, "Active", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(owner.Id, meter.OwnerId, StringComparison.OrdinalIgnoreCase))
+            return new EntityCommandResultDto(false, "Meters can only be reassigned to active customers.", meterId);
+
+        if (string.IsNullOrWhiteSpace(owner.ZoneId) ||
             !string.Equals(owner.ZoneId, zone.Id, StringComparison.OrdinalIgnoreCase))
         {
             return new EntityCommandResultDto(false, $"Consumer '{owner.Email}' belongs to zone '{owner.ZoneId}', not '{zone.Id}'.", meterId);

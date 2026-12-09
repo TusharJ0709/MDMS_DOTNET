@@ -64,7 +64,9 @@ public sealed class EnterpriseController(
             var paged = await api.GetZonesPagedAsync(q, status, sortBy, sortDir, page, pageSize, ct);
             var allUsers = await api.GetCustomersAsync(ct: ct);
             var admins = allUsers
-                .Where(u => u.Role.Contains("admin", StringComparison.OrdinalIgnoreCase))
+                .Where(u => (u.Role.Equals("zone-admin", StringComparison.OrdinalIgnoreCase) ||
+                             u.Role.Equals("ZoneAdmin", StringComparison.OrdinalIgnoreCase)) &&
+                            u.Status.Equals("Active", StringComparison.OrdinalIgnoreCase))
                 .ToList();
 
             return View(new ZoneListViewModel
@@ -290,12 +292,27 @@ public sealed class EnterpriseController(
     public async Task<IActionResult> CreateAdminUser(
         string name, string email, string phone, string role, string? zoneId, string? initialPassword, CancellationToken ct)
     {
-        // Enterprise manages admins/roles; customer creation stays with Zone Admin.
-        if (string.Equals(role, "end-user", StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(email))
         {
-            TempData["Error"] = "Enterprise Admin cannot create End-User customers; Zone Admins onboard customers.";
+            TempData["Error"] = "Name and email are required to create an administrator account.";
             return RedirectToAction(nameof(Users));
         }
+
+        if (!string.Equals(role, "zone-admin", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(role, "enterprise", StringComparison.OrdinalIgnoreCase))
+        {
+            TempData["Error"] = "Select either Zone Admin or Enterprise Admin.";
+            return RedirectToAction(nameof(Users));
+        }
+
+        if (string.Equals(role, "zone-admin", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(zoneId))
+        {
+            TempData["Error"] = "Choose a zone for the new Zone Admin account.";
+            return RedirectToAction(nameof(Users));
+        }
+
+        if (string.Equals(role, "enterprise", StringComparison.OrdinalIgnoreCase))
+            zoneId = null;
 
         try
         {

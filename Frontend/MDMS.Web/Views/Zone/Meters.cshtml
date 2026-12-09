@@ -177,11 +177,11 @@
                 <div class="mb-2"><label class="form-label">Serial / Meter ID (optional)</label><input name="meterId" class="form-control" placeholder="MTR-2026-999" /></div>
                 <div class="mb-2">
                     <label class="form-label">Consumer <span class="text-danger">*</span></label>
-                    @if (Model.ZoneCustomers.Any())
+                    @if (Model.ZoneCustomers.Any(c => c.Status.Equals("Active", StringComparison.OrdinalIgnoreCase)))
                     {
                         <select name="ownerId" class="form-select" required>
                             <option value="">-- Select Zone Customer --</option>
-                            @foreach (var c in Model.ZoneCustomers)
+                            @foreach (var c in Model.ZoneCustomers.Where(c => c.Status.Equals("Active", StringComparison.OrdinalIgnoreCase)))
                             {
                                 <option value="@c.Id">@c.Name (@c.Email)</option>
                             }
@@ -189,7 +189,10 @@
                     }
                     else
                     {
-                        <input name="ownerId" class="form-control" required placeholder="Customer ID or Email" />
+                        <div class="alert alert-info py-2 small mb-0">
+                            Register and activate a customer in this zone before provisioning a meter.
+                            <a asp-controller="Zone" asp-action="Users" class="alert-link">Go to Customer Management</a>.
+                        </div>
                     }
                 </div>
                 <div class="mb-2">
@@ -205,7 +208,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-primary btn-sm">Create Meter</button>
+                <button type="submit" class="btn btn-primary btn-sm" disabled="@(!Model.ZoneCustomers.Any(c => c.Status.Equals("Active", StringComparison.OrdinalIgnoreCase)))">Create Meter</button>
             </div>
         </form>
     </div>

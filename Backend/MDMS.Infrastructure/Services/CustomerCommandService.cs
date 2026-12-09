@@ -107,6 +107,10 @@ public sealed class CustomerCommandService(
             return new EntityCommandResultDto(false, $"Could not assign the account role: {err}", null);
         }
 
+        var adminAssignment = await SyncZoneAdminAssignmentAsync(domainUser, null, null, ct);
+        if (!adminAssignment.Succeeded)
+            return new EntityCommandResultDto(false, adminAssignment.Error, null);
+
         db.UserNotificationPreferences.Add(new UserNotificationPreference
         {
             Id = $"npref-{Guid.NewGuid().ToString("N")[..6]}",
@@ -228,11 +232,14 @@ public sealed class CustomerCommandService(
                 nextZoneId = string.IsNullOrWhiteSpace(requestedZone) ? null : requestedZone;
             }
 
-            if (string.IsNullOrWhiteSpace(nextZoneId) ||
-                !await db.Zones.AnyAsync(zone => zone.Id == nextZoneId, ct))
+            if (!nextRole.Equals("enterprise", StringComparison.OrdinalIgnoreCase) &&
+                (string.IsNullOrWhiteSpace(nextZoneId) ||
+                 !await db.Zones.AnyAsync(zone => zone.Id == nextZoneId, ct)))
                 return new EntityCommandResultDto(false, "A valid zone is required for Zone Admin and End-User accounts.", userId);
         }
 
+        var previousRole = user.Role;
+        var previousZoneId = user.ZoneId;
         var identityUser = await userManager.Users.FirstOrDefaultAsync(
             identity => identity.DomainUserId == user.Id || identity.Email == user.Email, ct);
         if (identityUser is null)
@@ -303,6 +310,10 @@ public sealed class CustomerCommandService(
                 return new EntityCommandResultDto(false, $"Could not assign the new account role: {err}", userId);
             }
         }
+
+        var adminAssignment = await SyncZoneAdminAssignmentAsync(user, previousRole, previousZoneId, ct);
+        if (!adminAssignment.Succeeded)
+            return new EntityCommandResultDto(false, adminAssignment.Error, userId);
 
         try
         {
@@ -401,4 +412,82 @@ public sealed class CustomerCommandService(
         "zone-admin" => "ZoneAdmin",
         _ => "EndUser"
     };
+
+    private async Task<(bool Succeeded, string? Error)> SyncZoneAdminAssignmentAsync(
+        AppUser user, string? previousRole, string? previousZoneId, CancellationToken ct)
+    {
+        var wasZoneAdmin = string.Equals(previousRole, "zone-admin", StringComparison.OrdinalIgnoreCase);
+        var isZoneAdmin = string.Equals(user.Role, "zone-admin", StringComparison.OrdinalIgnoreCase);
+        var scopeChanged = !string.Equals(previousZoneId, user.ZoneId, StringComparison.OrdinalIgnoreCase);
+
+        if (wasZoneAdmin && (!isZoneAdmin || scopeChanged))
+        {
+            var oldZoneIds = await db.Zones
+                .Where(zone => zone.AdminId == user.Id ||
+                    (zone.Id == previousZoneId && zone.AdminId == user.Id))
+                .Select(zone => zone.Id)
+                .ToListAsync(ct);
+            foreach (var oldZoneId in oldZoneIds)
+            {
+                var oldZone = await db.Zones.FirstAsync(zone => zone.Id == oldZoneId, ct);
+                oldZone.AdminId = string.Empty;
+                oldZone.AdminName = string.Empty;
+            }
+        }
+
+        if (!isZoneAdmin || string.IsNullOrWhiteSpace(user.ZoneId))
+            return (true, null);
+
+        var assignedZone = await db.Zones.FirstOrDefaultAsync(zone => zone.Id == user.ZoneId, ct);
+        if (assignedZone is null)
+            return (false, "The selected Zone no longer exists.");
+
+        if (!string.IsNullOrWhiteSpace(assignedZone.AdminId) &&
+            !string.Equals(assignedZone.AdminId, user.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            var previousAdmin = await db.AppUsers.FirstOrDefaultAsync(
+                candidate => candidate.Id == assignedZone.AdminId, ct);
+            if (previousAdmin is null)
+            {
+                var previousIdentityById = await userManager.Users.FirstOrDefaultAsync(
+                    identity => identity.Id == assignedZone.AdminId, ct);
+                if (previousIdentityById is not null)
+                    previousAdmin = await db.AppUsers.FirstOrDefaultAsync(
+                        candidate => candidate.Id == previousIdentityById.DomainUserId || candidate.Email == previousIdentityById.Email, ct);
+            }
+            if (previousAdmin is not null &&
+                string.Equals(previousAdmin.Role, "zone-admin", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(previousAdmin.ZoneId, assignedZone.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                previousAdmin.ZoneId = null;
+                var previousIdentity = await userManager.Users.FirstOrDefaultAsync(
+                    identity => identity.DomainUserId == previousAdmin.Id || identity.Email == previousAdmin.Email, ct);
+                if (previousIdentity is not null &&
+                    string.Equals(previousIdentity.ZoneId, assignedZone.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    previousIdentity.ZoneId = null;
+                    var previousUpdate = await userManager.UpdateAsync(previousIdentity);
+                    if (!previousUpdate.Succeeded)
+                        return (false, $"Could not unassign the previous Zone Admin: {string.Join("; ", previousUpdate.Errors.Select(error => error.Description))}");
+                }
+            }
+            else
+            {
+                var previousIdentity = await userManager.Users.FirstOrDefaultAsync(
+                    identity => identity.Id == assignedZone.AdminId || identity.DomainUserId == assignedZone.AdminId, ct);
+                if (previousIdentity is not null &&
+                    string.Equals(previousIdentity.ZoneId, assignedZone.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    previousIdentity.ZoneId = null;
+                    var previousUpdate = await userManager.UpdateAsync(previousIdentity);
+                    if (!previousUpdate.Succeeded)
+                        return (false, $"Could not unassign the previous Zone Admin: {string.Join("; ", previousUpdate.Errors.Select(error => error.Description))}");
+                }
+            }
+        }
+
+        assignedZone.AdminId = user.Id;
+        assignedZone.AdminName = user.Name;
+        return (true, null);
+    }
 }
