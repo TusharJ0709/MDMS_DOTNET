@@ -38,7 +38,8 @@ public sealed record CsvImportCommitResultDto(
     int ImportedCount,
     int FailedCount,
     string? Error,
-    IReadOnlyList<CsvPreviewRowDto> RowErrors);
+    IReadOnlyList<CsvPreviewRowDto> RowErrors,
+    string? Warning = null);
 
 public sealed record ZoneMapMarkerDto(
     string Id,

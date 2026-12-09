@@ -477,7 +477,9 @@ public sealed class ZoneController(MdmsApiClient api) : Controller
         {
             var zoneId = User.FindFirst("zone_id")?.Value;
             var (ok, err) = await api.CreateCustomerAsync(name, email, phone, "end-user", zoneId, initialPassword, ct);
-            TempData[ok ? "Success" : "Error"] = ok ? $"Customer '{name}' registered." : (err ?? "Could not create customer.");
+            TempData[ok ? "Success" : "Error"] = ok
+                ? $"Customer '{name}' registered.{(string.IsNullOrWhiteSpace(err) ? string.Empty : $" {err}")}"
+                : (err ?? "Could not create customer.");
         }
         catch (HttpRequestException)
         {
@@ -618,7 +620,8 @@ public sealed class ZoneController(MdmsApiClient api) : Controller
             else if (result.Succeeded)
             {
                 TempData["Success"] = $"Imported {result.ImportedCount} customer(s) successfully." +
-                    (result.FailedCount > 0 ? $" ({result.FailedCount} invalid row(s) skipped.)" : string.Empty);
+                    (result.FailedCount > 0 ? $" ({result.FailedCount} invalid row(s) skipped.)" : string.Empty) +
+                    (string.IsNullOrWhiteSpace(result.Warning) ? string.Empty : $" {result.Warning}");
             }
             else
             {

@@ -25,7 +25,10 @@ public sealed class ZoneCommandService(
         var slug = trimmedName.ToLowerInvariant().Replace(" ", "-");
         var zoneId = $"zone-{slug}-{Guid.NewGuid().ToString("N")[..4]}";
 
-        var (resolvedAdminId, resolvedAdminName) = await ResolveAndAssignAdminAsync(zoneId, request.AdminId, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var assignment = await ResolveAndAssignAdminAsync(zoneId, request.AdminId, ct);
+        if (!assignment.Succeeded)
+            return new ZoneCommandResultDto(false, assignment.Error, null);
 
         var zone = new Zone
         {
@@ -35,8 +38,8 @@ public sealed class ZoneCommandService(
             Pincode = request.Pincode?.Trim() ?? string.Empty,
             Description = request.Description?.Trim() ?? string.Empty,
             Status = "Active",
-            AdminId = resolvedAdminId,
-            AdminName = resolvedAdminName,
+            AdminId = assignment.AdminId,
+            AdminName = assignment.AdminName,
             Latitude = request.Latitude,
             Longitude = request.Longitude,
             Version = 1
@@ -44,6 +47,7 @@ public sealed class ZoneCommandService(
 
         db.Zones.Add(zone);
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         await auditLogger.LogAsync("CreateZone", $"Zone:{zone.Id} ({zone.Name})", "Success", ct);
 
         return new ZoneCommandResultDto(true, null, zone.Id);
@@ -61,15 +65,18 @@ public sealed class ZoneCommandService(
         if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.Location))
             return new ZoneCommandResultDto(false, "Zone name and location are required.", zoneId);
 
-        var (resolvedAdminId, resolvedAdminName) = await ResolveAndAssignAdminAsync(zone.Id, request.AdminId, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var assignment = await ResolveAndAssignAdminAsync(zone.Id, request.AdminId, ct);
+        if (!assignment.Succeeded)
+            return new ZoneCommandResultDto(false, assignment.Error, zoneId);
 
         zone.Name = request.Name.Trim();
         zone.Location = request.Location.Trim();
         zone.Pincode = request.Pincode?.Trim() ?? zone.Pincode;
         zone.Description = request.Description?.Trim() ?? zone.Description;
         zone.Status = string.IsNullOrWhiteSpace(request.Status) ? zone.Status : request.Status.Trim();
-        zone.AdminId = resolvedAdminId;
-        zone.AdminName = resolvedAdminName;
+        zone.AdminId = assignment.AdminId;
+        zone.AdminName = assignment.AdminName;
         zone.Latitude = request.Latitude ?? zone.Latitude;
         zone.Longitude = request.Longitude ?? zone.Longitude;
         zone.Version += 1;
@@ -81,6 +88,7 @@ public sealed class ZoneCommandService(
         try
         {
             await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -117,32 +125,38 @@ public sealed class ZoneCommandService(
         return new ZoneCommandResultDto(true, null, zone.Id);
     }
 
-    private async Task<(string AdminId, string AdminName)> ResolveAndAssignAdminAsync(
+    private async Task<(bool Succeeded, string? Error, string AdminId, string AdminName)> ResolveAndAssignAdminAsync(
         string zoneId, string? adminInput, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(adminInput))
-            return (string.Empty, string.Empty);
+            return (true, null, string.Empty, string.Empty);
 
         var trimmed = adminInput.Trim();
 
         var domainUser = await db.AppUsers.FirstOrDefaultAsync(
-            u => u.Id == trimmed || u.Email == trimmed || u.Name == trimmed, ct);
+            u => u.Id == trimmed || u.Email == trimmed, ct);
 
         var identityUser = await userManager.Users.FirstOrDefaultAsync(
-            u => u.Id == trimmed || u.Email == trimmed || u.FullName == trimmed ||
+            u => u.Id == trimmed || u.Email == trimmed ||
                  (domainUser != null && u.DomainUserId == domainUser.Id), ct);
 
-        if (domainUser is not null)
-            domainUser.ZoneId = zoneId;
+        if (domainUser is null || identityUser is null)
+            return (false, "Select an existing Zone Admin account.", string.Empty, string.Empty);
 
-        if (identityUser is not null)
+        if (!string.Equals(domainUser.Role, "zone-admin", StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(identityUser.Role, "ZoneAdmin", StringComparison.OrdinalIgnoreCase))
+            return (false, "Only a Zone Admin account can be assigned as the zone administrator.", string.Empty, string.Empty);
+
+        domainUser.ZoneId = zoneId;
+
+        identityUser.ZoneId = zoneId;
+        var identityUpdate = await userManager.UpdateAsync(identityUser);
+        if (!identityUpdate.Succeeded)
         {
-            identityUser.ZoneId = zoneId;
-            await userManager.UpdateAsync(identityUser);
+            var errors = string.Join("; ", identityUpdate.Errors.Select(error => error.Description));
+            return (false, $"Could not update the Zone Admin scope: {errors}", string.Empty, string.Empty);
         }
 
-        var resolvedId = domainUser?.Id ?? identityUser?.Id ?? trimmed;
-        var resolvedName = domainUser?.Name ?? identityUser?.FullName ?? trimmed;
-        return (resolvedId, resolvedName);
+        return (true, null, domainUser.Id, domainUser.Name);
     }
 }

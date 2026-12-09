@@ -53,7 +53,17 @@ dotnet user-secrets --project Backend/MDMS.API set "Frontend:BaseUrl" "http://lo
 ```
 
 Optional SMTP & Maps settings:
-- `Smtp:Host`, `Smtp:Port`, `Smtp:Sender`, `Smtp:EnableSsl`, `Smtp:Username`, `Smtp:Password` (for local `smtp4dev` Docker container: `Host=localhost`, `Port=2525`, `EnableSsl=false`, `Sender=noreply@mdms.local`, Web UI at `http://localhost:3001`; if `Smtp:Host` is omitted, emails are safely simulated without logging tokens/secrets).
+- `Smtp:Host`, `Smtp:Port`, `Smtp:Sender`, `Smtp:EnableSsl`, `Smtp:Username`, `Smtp:Password`. For API running directly on Windows with the local `smtp4dev` container, set `Host=localhost`, `Port=2525`, `EnableSsl=false`, and `Sender=noreply@mdms.local`. View captured local mail at `http://localhost:3001`. The Compose API uses `host.docker.internal:2525` by default. SMTP is required; if it is not configured or unavailable, password-reset requests report delivery failure instead of pretending an email was sent. Configure a real SMTP provider in `.env` for messages to reach external inboxes. Reset links expire after 30 minutes.
+
+Example for running the API directly on Windows:
+```powershell
+dotnet user-secrets --project Backend/MDMS.API set "Smtp:Host" "localhost"
+dotnet user-secrets --project Backend/MDMS.API set "Smtp:Port" "2525"
+dotnet user-secrets --project Backend/MDMS.API set "Smtp:Sender" "noreply@mdms.local"
+dotnet user-secrets --project Backend/MDMS.API set "Smtp:EnableSsl" "false"
+```
+
+For Gmail or another real provider, use its SMTP hostname, TLS settings, sender address, and an app-specific password in user-secrets or `.env`; never commit provider credentials.
 - `Maps:GoogleApiKey` in `Frontend/MDMS.Web` (if omitted, the Enterprise map uses Leaflet/OpenStreetMap automatically).
 
 ### Frontend (`Frontend/MDMS.Web`)
@@ -112,7 +122,7 @@ Copy-Item .env.example .env
 docker compose up --build
 ```
 
-For a local demonstration, Compose also has development-only defaults, so `docker compose up --build` works without `.env`. The Web UI is at `http://localhost:5095`, API Swagger is at `http://localhost:5084/swagger`, RabbitMQ AMQP is published on port `5673`, and RabbitMQ management is at `http://localhost:15673`. These host ports avoid the common default RabbitMQ ports; internal containers still communicate over port `5672`. RabbitMQ management uses `RABBITMQ_USER` and `RABBITMQ_PASSWORD` from `.env`.
+For a local demonstration, Compose also has development-only defaults, so `docker compose up --build` works without `.env`. The Web UI is at `http://localhost:5095`, API Swagger is at `http://localhost:5084/swagger`, local captured emails are at `http://localhost:3001`, RabbitMQ AMQP is published on port `5673`, and RabbitMQ management is at `http://localhost:15673`. These host ports avoid the common default RabbitMQ ports; internal containers still communicate over port `5672`. RabbitMQ management uses `RABBITMQ_USER` and `RABBITMQ_PASSWORD` from `.env`.
 
 Stop services with `docker compose down`. This preserves the database volume. `docker compose down -v` also removes the local database.
 

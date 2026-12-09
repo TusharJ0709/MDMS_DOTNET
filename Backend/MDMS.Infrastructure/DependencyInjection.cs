@@ -69,6 +69,8 @@ services.AddScoped<IOperationsCommandService, OperationsCommandService>();
         .AddRoles<IdentityRole>()
         .AddEntityFrameworkStores<ApplicationDbContext>()
         .AddDefaultTokenProviders();
+        services.Configure<DataProtectionTokenProviderOptions>(options =>
+            options.TokenLifespan = TimeSpan.FromMinutes(30));
         services.AddScoped<JwtTokenGenerator>();
         services.AddScoped<IAuthService, IdentityAuthService>();
         services.AddScoped<IEmailSenderService, SmtpEmailSenderService>();

@@ -70,15 +70,25 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 var db = context.HttpContext.RequestServices.GetRequiredService<ApplicationDbContext>();
                 var user = await db.Users.AsNoTracking()
                     .Where(u => u.Id == identityId)
-                    .Select(u => new { u.Status, u.LockoutEnd })
+                    .Select(u => new { u.Status, u.LockoutEnd, u.Role, u.ZoneId })
                     .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
+
+                var tokenRole = context.Principal?.FindFirstValue(ClaimTypes.Role);
+                var tokenZoneId = context.Principal?.FindFirstValue("zone_id");
 
                 if (user is null
                     || !string.Equals(user.Status, "Active", StringComparison.OrdinalIgnoreCase)
                     || (user.LockoutEnd.HasValue && user.LockoutEnd.Value > DateTimeOffset.UtcNow))
                 {
                     context.Fail("Account is deactivated or locked.");
+                    return;
                 }
+
+                // Role and zone changes take effect immediately. Old JWT claims must not
+                // keep granting the privileges or data scope that the account no longer has.
+                if (!string.Equals(tokenRole, user.Role, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(tokenZoneId, user.ZoneId, StringComparison.OrdinalIgnoreCase))
+                    context.Fail("Account permissions changed. Sign in again to continue.");
             }
         };
     });

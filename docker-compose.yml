@@ -45,7 +45,13 @@ services:
       Jwt__Issuer: MDMS.API
       Jwt__Audience: MDMS.Web
       Jwt__ExpiryMinutes: 60
-      Frontend__BaseUrl: http://localhost:5095
+      Frontend__BaseUrl: ${FRONTEND_BASE_URL:-http://localhost:5095}
+      Smtp__Host: ${SMTP_HOST:-host.docker.internal}
+      Smtp__Port: ${SMTP_PORT:-2525}
+      Smtp__Sender: ${SMTP_SENDER:-noreply@mdms.local}
+      Smtp__EnableSsl: ${SMTP_ENABLE_SSL:-false}
+      Smtp__Username: ${SMTP_USERNAME:-}
+      Smtp__Password: ${SMTP_PASSWORD:-}
       Billing__RatePerKwh: ${BILLING_RATE_PER_KWH:-5}
       Alerts__HighConsumptionThresholdKwh: ${HIGH_CONSUMPTION_THRESHOLD_KWH:-200}
       RabbitMq__Host: rabbitmq
@@ -58,6 +64,8 @@ services:
       RabbitMq__MaxRetries: 3
     ports:
       - "${MDMS_API_PORT:-5084}:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       postgres:
         condition: service_healthy

@@ -17,9 +17,8 @@ public sealed class SmtpEmailService(
 
         if (string.IsNullOrWhiteSpace(host))
         {
-            // Safe local dev fallback when SMTP credentials are not configured yet.
-            logger.LogInformation("SMTP not configured. Simulated email to {Recipient} | Subject: {Subject}", toEmail, subject);
-            return;
+            logger.LogError("SMTP host is not configured; email delivery to {Recipient} was not attempted.", toEmail);
+            throw new InvalidOperationException("SMTP is not configured. Set Smtp:Host and the related SMTP settings before sending email.");
         }
 
         var port = int.TryParse(config["Smtp:Port"], out var p) ? p : 587;

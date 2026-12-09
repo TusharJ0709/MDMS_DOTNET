@@ -9,6 +9,7 @@ using MDMS.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace MDMS.Infrastructure.Services;
 
@@ -20,7 +21,8 @@ public sealed class CsvWorkflowService(
     IAuthService authService,
     IEmailSenderService emailSender,
     IConfiguration config,
-    IAuditLogger auditLogger) : ICsvWorkflowService
+    IAuditLogger auditLogger,
+    ILogger<CsvWorkflowService>? logger = null) : ICsvWorkflowService
 {
     public async Task<CsvImportPreviewDto> PreviewCustomersCsvAsync(
         Stream csvStream,
@@ -197,6 +199,7 @@ public sealed class CsvWorkflowService(
             return new CsvImportCommitResultDto(false, 0, validRows.Count, commitError, invalidRows);
 
         var frontendBase = (config["Frontend:BaseUrl"] ?? "http://localhost:5095").TrimEnd('/');
+        var setupEmailFailures = 0;
         foreach (var (email, name) in createdUsers)
         {
             try
@@ -208,14 +211,18 @@ public sealed class CsvWorkflowService(
                     await emailSender.SendAccountSetupEmailAsync(email, name, setupLink, ct);
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Non-fatal if SMTP relay isn't active locally
+                setupEmailFailures++;
+                logger?.LogWarning(ex, "Account setup email could not be dispatched to {Email} after CSV import.", email);
             }
         }
 
         await auditLogger.LogAsync("CsvImportCustomers", $"Imported:{createdUsers.Count}", "Success", ct);
-        return new CsvImportCommitResultDto(true, createdUsers.Count, invalidRows.Count, null, invalidRows);
+        var warning = setupEmailFailures == 0
+            ? null
+            : $"{setupEmailFailures} account setup email(s) could not be delivered. Fix SMTP settings, then ask those users to request a password reset link.";
+        return new CsvImportCommitResultDto(true, createdUsers.Count, invalidRows.Count, null, invalidRows, warning);
     }
 
     public async Task<CsvImportPreviewDto> PreviewMetersCsvAsync(

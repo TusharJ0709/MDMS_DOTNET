@@ -40,14 +40,15 @@ public sealed class AuthController(
         if (string.IsNullOrWhiteSpace(request.Email))
             return BadRequest("Email is required.");
 
-        var token = await authService.GeneratePasswordResetTokenAsync(request.Email, ct);
+        var email = request.Email.Trim();
+        var token = await authService.GeneratePasswordResetTokenAsync(email, ct);
         if (!string.IsNullOrEmpty(token))
         {
             var frontendBase = (config["Frontend:BaseUrl"] ?? "http://localhost:5095").TrimEnd('/');
-            var link = $"{frontendBase}/reset-password?email={Uri.EscapeDataString(request.Email)}&token={Uri.EscapeDataString(token)}";
+            var link = $"{frontendBase}/reset-password?email={Uri.EscapeDataString(email)}&token={Uri.EscapeDataString(token)}";
             try
             {
-                await emailSender.SendPasswordResetEmailAsync(request.Email, request.Email, link, ct);
+                await emailSender.SendPasswordResetEmailAsync(email, email, link, ct);
             }
             catch (Exception)
             {

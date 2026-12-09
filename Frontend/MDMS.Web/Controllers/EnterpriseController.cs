@@ -300,7 +300,9 @@ public sealed class EnterpriseController(
         try
         {
             var (ok, err) = await api.CreateCustomerAsync(name, email, phone, role, zoneId, initialPassword, ct);
-            TempData[ok ? "Success" : "Error"] = ok ? $"Administrator '{name}' created." : (err ?? "Could not create user.");
+            TempData[ok ? "Success" : "Error"] = ok
+                ? $"Administrator '{name}' created.{(string.IsNullOrWhiteSpace(err) ? string.Empty : $" {err}")}"
+                : (err ?? "Could not create user.");
         }
         catch (HttpRequestException)
         {

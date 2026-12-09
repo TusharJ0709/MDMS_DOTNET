@@ -347,7 +347,11 @@ public sealed class MdmsApiClient(HttpClient http)
             InitialPassword = initialPassword
         }, ct);
 
-        if (response.IsSuccessStatusCode) return (true, null);
+        if (response.IsSuccessStatusCode)
+        {
+            var result = await response.Content.ReadFromJsonAsync<ApiCommandResult>(cancellationToken: ct);
+            return (true, result?.Error);
+        }
         return (false, await ExtractErrorAsync(response, "Failed to create user.", ct));
     }
 
@@ -499,4 +503,6 @@ public sealed class MdmsApiClient(HttpClient http)
         if (response.IsSuccessStatusCode) return (true, null);
         return (false, await ExtractErrorAsync(response, "Failed to save notification preferences.", ct));
     }
+
+    private sealed record ApiCommandResult(bool Succeeded, string? Error, string? EntityId);
 }

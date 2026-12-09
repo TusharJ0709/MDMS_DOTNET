@@ -29,9 +29,8 @@ public sealed class SmtpEmailSenderService(
         var host = config["Smtp:Host"];
         if (string.IsNullOrWhiteSpace(host))
         {
-            // Never log tokens/links in plaintext!
-            logger.LogInformation("SMTP host not configured; simulated email dispatch to {Email} with subject '{Subject}'.", toEmail, subject);
-            return;
+            logger.LogError("SMTP host is not configured; email delivery to {Email} was not attempted.", toEmail);
+            throw new InvalidOperationException("SMTP is not configured. Set Smtp:Host and the related SMTP settings before sending email.");
         }
 
         var port = int.TryParse(config["Smtp:Port"], out var p) ? p : 587;
@@ -53,7 +52,10 @@ public sealed class SmtpEmailSenderService(
         if (!string.IsNullOrWhiteSpace(user))
             client.Credentials = new NetworkCredential(user, pass);
 
-        using var mail = new MailMessage(sender, toEmail, subject, body);
+        using var mail = new MailMessage(sender, toEmail, subject, body)
+        {
+            IsBodyHtml = false
+        };
         try
         {
             logger.LogInformation("Sending SMTP email '{Subject}' to {Email} via {Host}:{Port} (EnableSsl={EnableSsl}, Sender={Sender}).",
