@@ -1,4 +1,5 @@
 using MDMS.Web.Services.ApiClient;
+using MDMS.Web.DTOs;
 using MDMS.Web.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -164,10 +165,44 @@ public sealed class EndUserController(MdmsApiClient api) : Controller
         {
             var dash = await api.GetEndUserDashboardAsync(ct: ct);
             var meters = dash is not null ? await api.GetMetersAsync(ownerId: dash.CustomerId, ct: ct) : [];
-            var activeMeterId = !string.IsNullOrWhiteSpace(meterId) ? meterId : meters.FirstOrDefault()?.Id ?? string.Empty;
-            var pagedReadings = !string.IsNullOrWhiteSpace(activeMeterId)
-                ? await api.GetMeterDailyReadingsPagedAsync(activeMeterId, from, to, sortBy, sortDir, page, pageSize, ct)
-                : null;
+            var selectedMeter = meters.FirstOrDefault(meter =>
+                !string.IsNullOrWhiteSpace(meterId) &&
+                string.Equals(meter.Id, meterId, StringComparison.OrdinalIgnoreCase));
+            PagedResultDto<DailyReadingDto>? pagedReadings = null;
+
+            if (selectedMeter is not null)
+            {
+                pagedReadings = await api.GetMeterDailyReadingsPagedAsync(
+                    selectedMeter.Id, from, to, sortBy, sortDir, page, pageSize, ct);
+            }
+            else
+            {
+                foreach (var candidate in meters
+                    .OrderByDescending(meter => meter.LastReading > 0)
+                    .ThenByDescending(meter => meter.LastReadingAt))
+                {
+                    var candidateReadings = await api.GetMeterDailyReadingsPagedAsync(
+                        candidate.Id, from, to, sortBy, sortDir, page, pageSize, ct);
+                    if (candidateReadings?.TotalCount > 0)
+                    {
+                        selectedMeter = candidate;
+                        pagedReadings = candidateReadings;
+                        break;
+                    }
+                }
+
+                selectedMeter ??= meters
+                    .OrderByDescending(meter => meter.LastReading > 0)
+                    .ThenByDescending(meter => meter.LastReadingAt)
+                    .FirstOrDefault();
+            }
+
+            var activeMeterId = selectedMeter?.Id ?? string.Empty;
+            if (pagedReadings is null && !string.IsNullOrWhiteSpace(activeMeterId))
+            {
+                pagedReadings = await api.GetMeterDailyReadingsPagedAsync(
+                    activeMeterId, from, to, sortBy, sortDir, page, pageSize, ct);
+            }
             var report = !string.IsNullOrWhiteSpace(activeMeterId)
                 ? await api.GetConsumptionReportAsync("meter", range, null, activeMeterId, from, to, ct)
                 : null;

@@ -262,6 +262,61 @@ else
 @section Scripts {
     <script>
         let nextPlaceSearchAt = 0;
+        const localIndiaPlaces = [
+            ['Bengaluru', 'Karnataka', '560001', 12.9716, 77.5946, 'bangalore'],
+            ['Mysuru', 'Karnataka', '570001', 12.2958, 76.6394, 'mysore'],
+            ['Mangaluru', 'Karnataka', '575001', 12.9141, 74.8560, 'mangalore dakshina kannada'],
+            ['Udupi', 'Karnataka', '576101', 13.3409, 74.7421, ''],
+            ['Kundapura', 'Karnataka', '576201', 13.6234, 74.6900, 'kundapur'],
+            ['Surathkal', 'Karnataka', '575014', 13.0068, 74.7937, ''],
+            ['Mulki', 'Karnataka', '574154', 13.0913, 74.7945, ''],
+            ['Hubballi', 'Karnataka', '580020', 15.3647, 75.1240, 'hubli'],
+            ['Belagavi', 'Karnataka', '590001', 15.8497, 74.4977, 'belgaum'],
+            ['Shivamogga', 'Karnataka', '577201', 13.9299, 75.5681, 'shimoga'],
+            ['Chennai', 'Tamil Nadu', '600001', 13.0827, 80.2707, 'madras'],
+            ['Coimbatore', 'Tamil Nadu', '641001', 11.0168, 76.9558, 'kovai'],
+            ['Hyderabad', 'Telangana', '500001', 17.3850, 78.4867, 'secunderabad'],
+            ['Visakhapatnam', 'Andhra Pradesh', '530001', 17.6868, 83.2185, 'vizag'],
+            ['Vijayawada', 'Andhra Pradesh', '520001', 16.5062, 80.6480, ''],
+            ['Mumbai', 'Maharashtra', '400001', 19.0760, 72.8777, 'bombay'],
+            ['Pune', 'Maharashtra', '411001', 18.5204, 73.8567, ''],
+            ['Nagpur', 'Maharashtra', '440001', 21.1458, 79.0882, ''],
+            ['New Delhi', 'Delhi', '110001', 28.6139, 77.2090, 'delhi'],
+            ['Jaipur', 'Rajasthan', '302001', 26.9124, 75.7873, ''],
+            ['Jodhpur', 'Rajasthan', '342001', 26.2389, 73.0243, ''],
+            ['Lucknow', 'Uttar Pradesh', '226001', 26.8467, 80.9462, ''],
+            ['Varanasi', 'Uttar Pradesh', '221001', 25.3176, 82.9739, 'banaras'],
+            ['Kolkata', 'West Bengal', '700001', 22.5726, 88.3639, 'calcutta'],
+            ['Ahmedabad', 'Gujarat', '380001', 23.0225, 72.5714, ''],
+            ['Bhopal', 'Madhya Pradesh', '462001', 23.2599, 77.4126, ''],
+            ['Indore', 'Madhya Pradesh', '452001', 22.7196, 75.8577, ''],
+            ['Patna', 'Bihar', '800001', 25.5941, 85.1376, ''],
+            ['Ranchi', 'Jharkhand', '834001', 23.3441, 85.3096, ''],
+            ['Bhubaneswar', 'Odisha', '751001', 20.2961, 85.8245, ''],
+            ['Guwahati', 'Assam', '781001', 26.1445, 91.7362, ''],
+            ['Kochi', 'Kerala', '682001', 9.9312, 76.2673, 'cochin'],
+            ['Thiruvananthapuram', 'Kerala', '695001', 8.5241, 76.9366, 'trivandrum'],
+            ['Panaji', 'Goa', '403001', 15.4909, 73.8278, 'panjim'],
+            ['Chandigarh', 'Chandigarh', '160001', 30.7333, 76.7794, ''],
+            ['Dehradun', 'Uttarakhand', '248001', 30.3165, 78.0322, ''],
+            ['Srinagar', 'Jammu and Kashmir', '190001', 34.0837, 74.7973, ''],
+            ['Raipur', 'Chhattisgarh', '492001', 21.2514, 81.6296, '']
+        ];
+
+        function findLocalIndianPlaces(query) {
+            const term = query.toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
+            return localIndiaPlaces
+                .filter(([name, state, pincode, , , aliases]) =>
+                    `${name}${state}${pincode}${aliases}`.toLocaleLowerCase().replace(/[^a-z0-9]/g, '').includes(term))
+                .slice(0, 5)
+                .map(([name, state, postcode, lat, lon]) => ({
+                    name,
+                    display_name: `${name}, ${state}, India`,
+                    lat,
+                    lon,
+                    address: { city: name, state, postcode }
+                }));
+        }
 
         function configurePlaceForm(form) {
             const searchButton = form.querySelector('[data-place-search]');
@@ -302,13 +357,20 @@ else
                     });
                     const response = await fetch(url, { headers: { 'Accept-Language': 'en' } });
                     if (!response.ok) throw new Error('Place search is unavailable right now. Try again shortly.');
-                    const places = await response.json();
+                    let places = await response.json();
+                    let usingLocalPlaces = false;
                     if (!places.length) {
-                        status.textContent = 'No matching places found in India. Try a nearby city or postcode.';
-                        return;
+                        places = findLocalIndianPlaces(query);
+                        usingLocalPlaces = places.length > 0;
+                        if (!places.length) {
+                            status.textContent = 'No matching places found in India. Try a nearby city or postcode.';
+                            return;
+                        }
                     }
 
-                    status.textContent = 'Choose the correct place from the results:';
+                    status.textContent = usingLocalPlaces
+                        ? 'Online search returned no results. Choose a matching place from the local India list:'
+                        : 'Choose the correct place from the results:';
                     for (const place of places) {
                         const option = document.createElement('button');
                         option.type = 'button';
@@ -331,7 +393,27 @@ else
                         resultList.append(option);
                     }
                 } catch (error) {
-                    status.textContent = error.message || 'Could not search places. Check your connection and retry.';
+                    const places = findLocalIndianPlaces(query);
+                    if (places.length) {
+                        status.textContent = 'Online search is unavailable. Choose a matching place from the local India list:';
+                        for (const place of places) {
+                            const option = document.createElement('button');
+                            option.type = 'button';
+                            option.className = 'list-group-item list-group-item-action small';
+                            option.textContent = place.display_name;
+                            option.addEventListener('click', () => {
+                                locationInput.value = `${place.address.city}, ${place.address.state}`;
+                                pincodeInput.value = place.address.postcode;
+                                latitudeInput.value = place.lat;
+                                longitudeInput.value = place.lon;
+                                status.textContent = `Location selected from the local India list. Coordinates: ${Number(place.lat).toFixed(5)}, ${Number(place.lon).toFixed(5)}.`;
+                                resultList.replaceChildren();
+                            });
+                            resultList.append(option);
+                        }
+                    } else {
+                        status.textContent = error.message || 'Could not search places. Check your connection and retry.';
+                    }
                 } finally {
                     searchButton.disabled = false;
                     searchButton.textContent = 'Search';

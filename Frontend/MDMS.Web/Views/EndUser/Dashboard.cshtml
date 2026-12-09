@@ -35,7 +35,7 @@
 <!-- 4 StatCards -->
 <div class="row g-3 mb-4">
     <div class="col-sm-6 col-xl-3">
-        <partial name="Partials/_StatCard" model='new StatCardViewModel("Current Consumption", $"{d.CurrentConsumptionKwh:N1} kWh", $"Meter {d.PrimaryMeterId}")' />
+        <partial name="Partials/_StatCard" model='new StatCardViewModel("Latest Daily Usage", $"{d.CurrentConsumptionKwh:N1} kWh", $"Recorded {d.LastSyncedAt.ToLocalTime():dd MMM yyyy}")' />
     </div>
     <div class="col-sm-6 col-xl-3">
         <partial name="Partials/_StatCard" model='new StatCardViewModel("This Month Bill", $"₹{d.CurrentMonthBillAmount:N2}", $"Due: {d.CurrentMonthDueDate?.ToString("dd MMM yyyy") ?? "N/A"}")' />

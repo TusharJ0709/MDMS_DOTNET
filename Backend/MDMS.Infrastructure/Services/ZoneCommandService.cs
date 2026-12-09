@@ -28,32 +28,38 @@ public sealed class ZoneCommandService(
         var slug = trimmedName.ToLowerInvariant().Replace(" ", "-");
         var zoneId = $"zone-{slug}-{Guid.NewGuid().ToString("N")[..4]}";
 
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var assignment = await ResolveAndAssignAdminAsync(zoneId, request.AdminId, null, ct);
-        if (!assignment.Succeeded)
-            return new ZoneCommandResultDto(false, assignment.Error, null);
-
-        var zone = new Zone
+        var strategy = db.Database.CreateExecutionStrategy();
+        var result = await strategy.ExecuteAsync(async () =>
         {
-            Id = zoneId,
-            Name = trimmedName,
-            Location = request.Location.Trim(),
-            Pincode = request.Pincode?.Trim() ?? string.Empty,
-            Description = request.Description?.Trim() ?? string.Empty,
-            Status = "Active",
-            AdminId = assignment.AdminId,
-            AdminName = assignment.AdminName,
-            Latitude = request.Latitude,
-            Longitude = request.Longitude,
-            Version = 1
-        };
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            var assignment = await ResolveAndAssignAdminAsync(zoneId, request.AdminId, null, ct);
+            if (!assignment.Succeeded)
+                return new ZoneCommandResultDto(false, assignment.Error, null);
 
-        db.Zones.Add(zone);
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        await auditLogger.LogAsync("CreateZone", $"Zone:{zone.Id} ({zone.Name})", "Success", ct);
+            var zone = new Zone
+            {
+                Id = zoneId,
+                Name = trimmedName,
+                Location = request.Location.Trim(),
+                Pincode = request.Pincode?.Trim() ?? string.Empty,
+                Description = request.Description?.Trim() ?? string.Empty,
+                Status = "Active",
+                AdminId = assignment.AdminId,
+                AdminName = assignment.AdminName,
+                Latitude = request.Latitude,
+                Longitude = request.Longitude,
+                Version = 1
+            };
 
-        return new ZoneCommandResultDto(true, null, zone.Id);
+            db.Zones.Add(zone);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return new ZoneCommandResultDto(true, null, zone.Id);
+        });
+
+        if (result.Succeeded)
+            await auditLogger.LogAsync("CreateZone", $"Zone:{result.ZoneId} ({trimmedName})", "Success", ct);
+        return result;
     }
 
     public async Task<ZoneCommandResultDto> UpdateZoneAsync(string zoneId, UpdateZoneRequestDto request, CancellationToken ct = default)
@@ -73,39 +79,45 @@ public sealed class ZoneCommandService(
         if (!IsValidIndiaLocation(nextLatitude, nextLongitude))
             return new ZoneCommandResultDto(false, "Select a valid place in India to set the zone map location.", zoneId);
 
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var assignment = await ResolveAndAssignAdminAsync(zone.Id, request.AdminId, zone.AdminId, ct);
-        if (!assignment.Succeeded)
-            return new ZoneCommandResultDto(false, assignment.Error, zoneId);
-
-        zone.Name = request.Name.Trim();
-        zone.Location = request.Location.Trim();
-        zone.Pincode = request.Pincode?.Trim() ?? zone.Pincode;
-        zone.Description = request.Description?.Trim() ?? zone.Description;
-        zone.Status = string.IsNullOrWhiteSpace(request.Status) ? zone.Status : request.Status.Trim();
-        zone.AdminId = assignment.AdminId;
-        zone.AdminName = assignment.AdminName;
-        zone.Latitude = request.Latitude ?? zone.Latitude;
-        zone.Longitude = request.Longitude ?? zone.Longitude;
-        zone.Version += 1;
-
-        var zoneMeters = await db.Meters.Where(m => m.ZoneId == zone.Id).ToListAsync(ct);
-        foreach (var m in zoneMeters)
-            m.ZoneName = zone.Name;
-
+        var strategy = db.Database.CreateExecutionStrategy();
+        ZoneCommandResultDto result;
         try
         {
-            await db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
+            result = await strategy.ExecuteAsync(async () =>
+            {
+                await using var transaction = await db.Database.BeginTransactionAsync(ct);
+                var assignment = await ResolveAndAssignAdminAsync(zone.Id, request.AdminId, zone.AdminId, ct);
+                if (!assignment.Succeeded)
+                    return new ZoneCommandResultDto(false, assignment.Error, zoneId);
+
+                zone.Name = request.Name.Trim();
+                zone.Location = request.Location.Trim();
+                zone.Pincode = request.Pincode?.Trim() ?? zone.Pincode;
+                zone.Description = request.Description?.Trim() ?? zone.Description;
+                zone.Status = string.IsNullOrWhiteSpace(request.Status) ? zone.Status : request.Status.Trim();
+                zone.AdminId = assignment.AdminId;
+                zone.AdminName = assignment.AdminName;
+                zone.Latitude = request.Latitude ?? zone.Latitude;
+                zone.Longitude = request.Longitude ?? zone.Longitude;
+                zone.Version += 1;
+
+                var zoneMeters = await db.Meters.Where(m => m.ZoneId == zone.Id).ToListAsync(ct);
+                foreach (var meter in zoneMeters)
+                    meter.ZoneName = zone.Name;
+
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+                return new ZoneCommandResultDto(true, null, zone.Id);
+            });
         }
         catch (DbUpdateConcurrencyException)
         {
             return new ZoneCommandResultDto(false, "Zone was modified concurrently by another administrator. Please reload and retry.", zoneId);
         }
 
-        await auditLogger.LogAsync("UpdateZone", $"Zone:{zone.Id} ({zone.Name})", "Success", ct);
-
-        return new ZoneCommandResultDto(true, null, zone.Id);
+        if (result.Succeeded)
+            await auditLogger.LogAsync("UpdateZone", $"Zone:{zone.Id} ({zone.Name})", "Success", ct);
+        return result;
     }
 
     public async Task<ZoneCommandResultDto> ToggleZoneStatusAsync(string zoneId, CancellationToken ct = default)

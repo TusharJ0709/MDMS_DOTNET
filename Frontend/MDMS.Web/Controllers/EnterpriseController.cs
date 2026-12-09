@@ -292,6 +292,7 @@ public sealed class EnterpriseController(
     public async Task<IActionResult> CreateAdminUser(
         string name, string email, string phone, string role, string? zoneId, string? initialPassword, CancellationToken ct)
     {
+        phone = phone?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(email))
         {
             TempData["Error"] = "Name and email are required to create an administrator account.";
@@ -333,6 +334,7 @@ public sealed class EnterpriseController(
     public async Task<IActionResult> UpdateUser(
         string userId, string name, string email, string phone, string? zoneId, string status, string role, CancellationToken ct)
     {
+        phone = phone?.Trim() ?? string.Empty;
         try
         {
             var (ok, err) = await api.UpdateCustomerAsync(userId, name, email, phone, zoneId, status, role, ct);

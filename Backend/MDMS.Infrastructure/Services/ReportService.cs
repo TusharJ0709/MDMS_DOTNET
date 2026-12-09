@@ -46,7 +46,10 @@ public sealed class ReportService(
             {
                 var firstMeter = await db.Meters.AsNoTracking()
                     .Where(m => m.OwnerId == currentUser.DomainUserId)
-                    .OrderBy(m => m.Id)
+                    .OrderByDescending(m => db.Readings.Any(reading => reading.MeterId == m.Id) ||
+                                            db.HourlyReadings.Any(reading => reading.MeterId == m.Id))
+                    .ThenByDescending(m => m.LastReadingAt)
+                    .ThenBy(m => m.Id)
                     .FirstOrDefaultAsync(ct);
                 effectiveMeterId = firstMeter?.Id;
                 effectiveZoneId = firstMeter?.ZoneId;
@@ -77,16 +80,6 @@ public sealed class ReportService(
             }
         }
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var toDate = to ?? today;
-        var fromDate = from ?? normalizedPeriod switch
-        {
-            "day" => toDate,
-            "week" => toDate.AddDays(-6),
-            "year" => toDate.AddMonths(-11).AddDays(-(toDate.Day - 1)),
-            _ => new DateOnly(toDate.Year, toDate.Month, 1)
-        };
-
         var metersQuery = db.Meters.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(effectiveZoneId))
             metersQuery = metersQuery.Where(m => m.ZoneId == effectiveZoneId);
@@ -95,6 +88,38 @@ public sealed class ReportService(
 
         var scopedMeters = await metersQuery.ToListAsync(ct);
         var meterIds = scopedMeters.Select(m => m.Id).ToList();
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var toDate = to ?? today;
+        if (!from.HasValue && !to.HasValue && normalizedScope == "meter" && meterIds.Count > 0)
+        {
+            var latestDailyDate = await db.Readings.AsNoTracking()
+                .Where(reading => meterIds.Contains(reading.MeterId))
+                .Select(reading => (DateOnly?)reading.Date)
+                .MaxAsync(ct);
+            var latestHourlyDate = await db.HourlyReadings.AsNoTracking()
+                .Where(reading => meterIds.Contains(reading.MeterId))
+                .Select(reading => (DateTime?)reading.Timestamp)
+                .MaxAsync(ct);
+            var latestUsageDate = latestDailyDate;
+            if (latestHourlyDate.HasValue)
+            {
+                var hourlyDate = DateOnly.FromDateTime(latestHourlyDate.Value);
+                if (!latestUsageDate.HasValue || hourlyDate > latestUsageDate.Value)
+                    latestUsageDate = hourlyDate;
+            }
+
+            if (latestUsageDate.HasValue && latestUsageDate.Value < toDate)
+                toDate = latestUsageDate.Value;
+        }
+
+        var fromDate = from ?? normalizedPeriod switch
+        {
+            "day" => toDate,
+            "week" => toDate.AddDays(-6),
+            "year" => toDate.AddMonths(-11).AddDays(-(toDate.Day - 1)),
+            _ => new DateOnly(toDate.Year, toDate.Month, 1)
+        };
 
         string? zoneName = !string.IsNullOrWhiteSpace(effectiveZoneId)
             ? await db.Zones.AsNoTracking().Where(z => z.Id == effectiveZoneId).Select(z => z.Name).FirstOrDefaultAsync(ct)
@@ -381,6 +406,29 @@ public sealed class ReportService(
                     hourly = await db.HourlyReadings.AsNoTracking()
                         .Where(h => meterIds.Contains(h.MeterId) && h.Timestamp >= latestDayStart && h.Timestamp < latestDayStart.AddDays(1))
                         .ToListAsync(ct);
+                }
+            }
+
+            if (hourly.Count == 0)
+            {
+                var latestDailyDate = await db.Readings.AsNoTracking()
+                    .Where(reading => meterIds.Contains(reading.MeterId) && reading.Date <= toDate)
+                    .Select(reading => (DateOnly?)reading.Date)
+                    .MaxAsync(ct);
+                if (latestDailyDate.HasValue)
+                {
+                    var previousDate = latestDailyDate.Value.AddDays(-1);
+                    var dailyTotals = await db.Readings.AsNoTracking()
+                        .Where(reading => meterIds.Contains(reading.MeterId) &&
+                            (reading.Date == latestDailyDate.Value || reading.Date == previousDate))
+                        .ToListAsync(ct);
+                    var currentTotal = dailyTotals.Where(reading => reading.Date == latestDailyDate.Value)
+                        .Sum(reading => reading.Difference);
+                    var previousTotal = dailyTotals.Where(reading => reading.Date == previousDate)
+                        .Sum(reading => reading.Difference);
+                    return [new ConsumptionReportPointDto(
+                        latestDailyDate.Value.ToString("dd MMM", CultureInfo.InvariantCulture),
+                        Math.Round(currentTotal, 2), Math.Round(previousTotal, 2))];
                 }
             }
 

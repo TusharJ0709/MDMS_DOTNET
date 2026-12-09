@@ -52,75 +52,86 @@ public sealed class CustomerCommandService(
         if (!string.IsNullOrWhiteSpace(effectiveZoneId) && !await db.Zones.AnyAsync(z => z.Id == effectiveZoneId, ct))
             return new EntityCommandResultDto(false, $"Zone '{effectiveZoneId}' does not exist.", null);
 
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-
         var domainUserId = $"usr-{Guid.NewGuid().ToString("N")[..6]}";
-        var domainUser = new AppUser
-        {
-            Id = domainUserId,
-            Name = request.Name.Trim(),
-            Email = email,
-            Phone = request.Phone?.Trim() ?? string.Empty,
-            Role = domainRole,
-            ZoneId = domainRole == "enterprise" ? null : (string.IsNullOrWhiteSpace(effectiveZoneId) ? null : effectiveZoneId),
-            Status = "Active",
-            JoinedAt = DateOnly.FromDateTime(DateTime.UtcNow),
-            MeterCount = 0,
-            CreatedAt = DateTime.UtcNow,
-            Version = 1
-        };
-
-        db.AppUsers.Add(domainUser);
-
-        var identityUser = new ApplicationUser
-        {
-            UserName = email,
-            Email = email,
-            EmailConfirmed = true,
-            FullName = domainUser.Name,
-            PhoneNumber = domainUser.Phone,
-            Role = identityRole,
-            Status = "Active",
-            JoinedAt = domainUser.JoinedAt,
-            DomainUserId = domainUserId,
-            ZoneId = domainUser.ZoneId,
-            LockoutEnabled = true,
-            LockoutEnd = null
-        };
-
         // Random high-entropy initial secret when sending an account setup link (never reused)
         var password = string.IsNullOrWhiteSpace(request.InitialPassword)
             ? $"Mdms!{Guid.NewGuid():N}"
             : request.InitialPassword.Trim();
-
-        var createIdentity = await userManager.CreateAsync(identityUser, password);
-        if (!createIdentity.Succeeded)
+        AppUser? domainUser = null;
+        var strategy = db.Database.CreateExecutionStrategy();
+        var createResult = await strategy.ExecuteAsync(async () =>
         {
-            var err = string.Join("; ", createIdentity.Errors.Select(e => e.Description));
-            return new EntityCommandResultDto(false, err, null);
-        }
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
-        var addRole = await userManager.AddToRoleAsync(identityUser, identityRole);
-        if (!addRole.Succeeded)
-        {
-            var err = string.Join("; ", addRole.Errors.Select(e => e.Description));
-            return new EntityCommandResultDto(false, $"Could not assign the account role: {err}", null);
-        }
+            domainUser = new AppUser
+            {
+                Id = domainUserId,
+                Name = request.Name.Trim(),
+                Email = email,
+                Phone = request.Phone?.Trim() ?? string.Empty,
+                Role = domainRole,
+                ZoneId = domainRole == "enterprise" ? null : (string.IsNullOrWhiteSpace(effectiveZoneId) ? null : effectiveZoneId),
+                Status = "Active",
+                JoinedAt = DateOnly.FromDateTime(DateTime.UtcNow),
+                MeterCount = 0,
+                CreatedAt = DateTime.UtcNow,
+                Version = 1
+            };
+            db.AppUsers.Add(domainUser);
 
-        var adminAssignment = await SyncZoneAdminAssignmentAsync(domainUser, null, null, ct);
-        if (!adminAssignment.Succeeded)
-            return new EntityCommandResultDto(false, adminAssignment.Error, null);
+            var identityUser = new ApplicationUser
+            {
+                UserName = email,
+                Email = email,
+                EmailConfirmed = true,
+                FullName = domainUser.Name,
+                PhoneNumber = domainUser.Phone,
+                Role = identityRole,
+                Status = "Active",
+                JoinedAt = domainUser.JoinedAt,
+                DomainUserId = domainUserId,
+                ZoneId = domainUser.ZoneId,
+                LockoutEnabled = true,
+                LockoutEnd = null
+            };
 
-        db.UserNotificationPreferences.Add(new UserNotificationPreference
-        {
-            Id = $"npref-{Guid.NewGuid().ToString("N")[..6]}",
-            UserId = domainUserId,
-            EmailEnabled = true,
-            SmsEnabled = false
+            var createIdentity = await userManager.CreateAsync(identityUser, password);
+            if (!createIdentity.Succeeded)
+            {
+                var err = string.Join("; ", createIdentity.Errors.Select(e => e.Description));
+                return new EntityCommandResultDto(false, err, null);
+            }
+
+            var addRole = await userManager.AddToRoleAsync(identityUser, identityRole);
+            if (!addRole.Succeeded)
+            {
+                var err = string.Join("; ", addRole.Errors.Select(e => e.Description));
+                return new EntityCommandResultDto(false, $"Could not assign the account role: {err}", null);
+            }
+
+            var adminAssignment = await SyncZoneAdminAssignmentAsync(domainUser, null, null, ct);
+            if (!adminAssignment.Succeeded)
+                return new EntityCommandResultDto(false, adminAssignment.Error, null);
+
+            db.UserNotificationPreferences.Add(new UserNotificationPreference
+            {
+                Id = $"npref-{Guid.NewGuid().ToString("N")[..6]}",
+                UserId = domainUserId,
+                EmailEnabled = true,
+                SmsEnabled = false
+            });
+
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return new EntityCommandResultDto(true, null, domainUserId);
         });
 
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+        if (!createResult.Succeeded)
+            return createResult;
+
+        // The user record remains available from the committed transaction for the email and audit details.
+        domainUser ??= await db.AppUsers.AsNoTracking().FirstAsync(user => user.Id == domainUserId, ct);
 
         var frontendBase = (config["Frontend:BaseUrl"] ?? "http://localhost:5095").TrimEnd('/');
         string? deliveryWarning = null;
@@ -245,89 +256,97 @@ public sealed class CustomerCommandService(
         if (identityUser is null)
             return new EntityCommandResultDto(false, "The account identity record is missing; role, scope, and status changes were not applied.", userId);
 
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-
-        user.Name = string.IsNullOrWhiteSpace(request.Name) ? user.Name : request.Name.Trim();
-        user.Phone = request.Phone?.Trim() ?? user.Phone;
-        user.Role = nextRole;
-        user.ZoneId = nextZoneId;
-        user.Status = requestedStatus;
-        var isActive = user.Status.Equals("Active", StringComparison.OrdinalIgnoreCase);
-        user.DeactivatedAt = isActive ? null : DateTime.UtcNow;
-
-        if (!currentUser.IsZoneAdmin)
-        {
-            if (!string.IsNullOrWhiteSpace(request.Role))
-                user.Role = NormalizeDomainRole(request.Role);
-
-            if (request.ZoneId is not null)
-                user.ZoneId = user.Role == "enterprise" || string.IsNullOrWhiteSpace(request.ZoneId)
-                    ? null
-                    : request.ZoneId.Trim();
-        }
-
-        user.Version += 1;
-
-        var userMeters = await db.Meters.Where(m => m.OwnerId == user.Id).ToListAsync(ct);
-        foreach (var m in userMeters)
-            m.OwnerName = user.Name;
-
-        var newIdentityRole = MapToIdentityRole(user.Role);
-        var existingRoles = await userManager.GetRolesAsync(identityUser);
-        var roleNeedsSync = !string.Equals(identityUser.Role, newIdentityRole, StringComparison.OrdinalIgnoreCase) ||
-                            existingRoles.Count != 1 ||
-                            !existingRoles.Contains(newIdentityRole, StringComparer.OrdinalIgnoreCase);
-        identityUser.FullName = user.Name;
-        identityUser.PhoneNumber = user.Phone;
-        identityUser.ZoneId = user.ZoneId;
-        identityUser.Status = isActive ? "Active" : "Inactive";
-        identityUser.Role = newIdentityRole;
-        identityUser.LockoutEnabled = true;
-        identityUser.LockoutEnd = isActive ? null : DateTimeOffset.MaxValue;
-        var identityUpdate = await userManager.UpdateAsync(identityUser);
-        if (!identityUpdate.Succeeded)
-        {
-            var err = string.Join("; ", identityUpdate.Errors.Select(e => e.Description));
-            return new EntityCommandResultDto(false, $"Could not update the account identity: {err}", userId);
-        }
-
-        if (roleNeedsSync)
-        {
-            if (existingRoles.Count > 0)
-            {
-                var removeRoles = await userManager.RemoveFromRolesAsync(identityUser, existingRoles);
-                if (!removeRoles.Succeeded)
-                {
-                    var err = string.Join("; ", removeRoles.Errors.Select(e => e.Description));
-                    return new EntityCommandResultDto(false, $"Could not remove the previous account role: {err}", userId);
-                }
-            }
-
-            var addRole = await userManager.AddToRoleAsync(identityUser, newIdentityRole);
-            if (!addRole.Succeeded)
-            {
-                var err = string.Join("; ", addRole.Errors.Select(e => e.Description));
-                return new EntityCommandResultDto(false, $"Could not assign the new account role: {err}", userId);
-            }
-        }
-
-        var adminAssignment = await SyncZoneAdminAssignmentAsync(user, previousRole, previousZoneId, ct);
-        if (!adminAssignment.Succeeded)
-            return new EntityCommandResultDto(false, adminAssignment.Error, userId);
-
+        var strategy = db.Database.CreateExecutionStrategy();
+        EntityCommandResultDto updateResult;
         try
         {
-            await db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
+            updateResult = await strategy.ExecuteAsync(async () =>
+            {
+                await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+                user.Name = string.IsNullOrWhiteSpace(request.Name) ? user.Name : request.Name.Trim();
+                user.Phone = request.Phone?.Trim() ?? user.Phone;
+                user.Role = nextRole;
+                user.ZoneId = nextZoneId;
+                user.Status = requestedStatus;
+                var isActive = user.Status.Equals("Active", StringComparison.OrdinalIgnoreCase);
+                user.DeactivatedAt = isActive ? null : DateTime.UtcNow;
+
+                if (!currentUser.IsZoneAdmin)
+                {
+                    if (!string.IsNullOrWhiteSpace(request.Role))
+                        user.Role = NormalizeDomainRole(request.Role);
+
+                    if (request.ZoneId is not null)
+                        user.ZoneId = user.Role == "enterprise" || string.IsNullOrWhiteSpace(request.ZoneId)
+                            ? null
+                            : request.ZoneId.Trim();
+                }
+
+                user.Version += 1;
+
+                var userMeters = await db.Meters.Where(m => m.OwnerId == user.Id).ToListAsync(ct);
+                foreach (var meter in userMeters)
+                    meter.OwnerName = user.Name;
+
+                var newIdentityRole = MapToIdentityRole(user.Role);
+                var existingRoles = await userManager.GetRolesAsync(identityUser);
+                var roleNeedsSync = !string.Equals(identityUser.Role, newIdentityRole, StringComparison.OrdinalIgnoreCase) ||
+                                    existingRoles.Count != 1 ||
+                                    !existingRoles.Contains(newIdentityRole, StringComparer.OrdinalIgnoreCase);
+                identityUser.FullName = user.Name;
+                identityUser.PhoneNumber = user.Phone;
+                identityUser.ZoneId = user.ZoneId;
+                identityUser.Status = isActive ? "Active" : "Inactive";
+                identityUser.Role = newIdentityRole;
+                identityUser.LockoutEnabled = true;
+                identityUser.LockoutEnd = isActive ? null : DateTimeOffset.MaxValue;
+                var identityUpdate = await userManager.UpdateAsync(identityUser);
+                if (!identityUpdate.Succeeded)
+                {
+                    var err = string.Join("; ", identityUpdate.Errors.Select(e => e.Description));
+                    return new EntityCommandResultDto(false, $"Could not update the account identity: {err}", userId);
+                }
+
+                if (roleNeedsSync)
+                {
+                    if (existingRoles.Count > 0)
+                    {
+                        var removeRoles = await userManager.RemoveFromRolesAsync(identityUser, existingRoles);
+                        if (!removeRoles.Succeeded)
+                        {
+                            var err = string.Join("; ", removeRoles.Errors.Select(e => e.Description));
+                            return new EntityCommandResultDto(false, $"Could not remove the previous account role: {err}", userId);
+                        }
+                    }
+
+                    var addRole = await userManager.AddToRoleAsync(identityUser, newIdentityRole);
+                    if (!addRole.Succeeded)
+                    {
+                        var err = string.Join("; ", addRole.Errors.Select(e => e.Description));
+                        return new EntityCommandResultDto(false, $"Could not assign the new account role: {err}", userId);
+                    }
+                }
+
+                var adminAssignment = await SyncZoneAdminAssignmentAsync(user, previousRole, previousZoneId, ct);
+                if (!adminAssignment.Succeeded)
+                    return new EntityCommandResultDto(false, adminAssignment.Error, userId);
+
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+                return new EntityCommandResultDto(true, null, user.Id);
+            });
         }
         catch (DbUpdateConcurrencyException)
         {
             return new EntityCommandResultDto(false, "User record was modified concurrently. Please refresh and try again.", userId);
         }
 
-        await auditLogger.LogAsync("UpdateUser", $"User:{user.Id} ({user.Email}, {user.Role})", "Success", ct);
+        if (!updateResult.Succeeded)
+            return updateResult;
 
-        return new EntityCommandResultDto(true, null, user.Id);
+        await auditLogger.LogAsync("UpdateUser", $"User:{user.Id} ({user.Email}, {user.Role})", "Success", ct);
+        return updateResult;
     }
 
     public async Task<EntityCommandResultDto> ToggleCustomerStatusAsync(string userId, CancellationToken ct = default)

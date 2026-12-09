@@ -23,11 +23,62 @@ public sealed class DashboardReadService(ApplicationDbContext db) : IDashboardRe
             ? await db.Zones.AsNoTracking().FirstOrDefaultAsync(z => z.Id == user.ZoneId, cancellationToken)
             : null;
 
-        var primaryMeter = await db.Meters
+        var userMeters = await db.Meters
             .AsNoTracking()
             .Where(m => m.OwnerId == user.Id)
-            .OrderBy(m => m.Id)
-            .FirstOrDefaultAsync(cancellationToken);
+            .ToListAsync(cancellationToken);
+        var meterIds = userMeters.Select(meter => meter.Id).ToList();
+        List<string> metersWithDailyReadings = meterIds.Count == 0
+            ? []
+            : await db.Readings.AsNoTracking()
+                .Where(reading => meterIds.Contains(reading.MeterId))
+                .Select(reading => reading.MeterId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+        List<string> metersWithHourlyReadings = meterIds.Count == 0
+            ? []
+            : await db.HourlyReadings.AsNoTracking()
+                .Where(reading => meterIds.Contains(reading.MeterId))
+                .Select(reading => reading.MeterId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+        var meterIdsWithUsage = metersWithDailyReadings.Concat(metersWithHourlyReadings)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var primaryMeter = userMeters
+            .OrderByDescending(meter => meterIdsWithUsage.Contains(meter.Id))
+            .ThenByDescending(meter => meter.LastReading > 0)
+            .ThenByDescending(meter => meter.LastReadingAt)
+            .ThenBy(meter => meter.Id, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault();
+
+        var latestDailyDate = meterIds.Count == 0
+            ? null
+            : await db.Readings.AsNoTracking()
+                .Where(reading => meterIds.Contains(reading.MeterId))
+                .Select(reading => (DateOnly?)reading.Date)
+                .MaxAsync(cancellationToken);
+        var latestDailyUsage = latestDailyDate.HasValue
+            ? await db.Readings.AsNoTracking()
+                .Where(reading => meterIds.Contains(reading.MeterId) && reading.Date == latestDailyDate.Value)
+                .SumAsync(reading => reading.Difference, cancellationToken)
+            : 0d;
+        var latestHourlyDate = meterIds.Count == 0
+            ? null
+            : await db.HourlyReadings.AsNoTracking()
+                .Where(reading => meterIds.Contains(reading.MeterId))
+                .Select(reading => (DateTime?)reading.Timestamp)
+                .MaxAsync(cancellationToken);
+        var latestHourlyUsage = latestHourlyDate.HasValue
+            ? await db.HourlyReadings.AsNoTracking()
+                .Where(reading => meterIds.Contains(reading.MeterId) &&
+                    reading.Timestamp >= latestHourlyDate.Value.Date && reading.Timestamp < latestHourlyDate.Value.Date.AddDays(1))
+                .SumAsync(reading => reading.Consumption, cancellationToken)
+            : 0d;
+        var dailySyncAt = latestDailyDate?.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var hourlySyncAt = latestHourlyDate?.Date;
+        var useHourlyUsage = hourlySyncAt.HasValue && (!dailySyncAt.HasValue || hourlySyncAt.Value > dailySyncAt.Value);
+        var latestDataAt = useHourlyUsage ? hourlySyncAt : dailySyncAt;
+        var currentConsumption = useHourlyUsage ? latestHourlyUsage : latestDailyUsage;
 
         var bills = await db.Bills
             .AsNoTracking()
@@ -57,8 +108,8 @@ public sealed class DashboardReadService(ApplicationDbContext db) : IDashboardRe
             user.Name,
             zone?.Name ?? primaryMeter?.ZoneName ?? "Assigned Zone",
             primaryMeter?.Id ?? "N/A",
-            primaryMeter?.LastReadingAt ?? DateTime.UtcNow,
-            primaryMeter?.LastReading ?? 0,
+            latestDataAt ?? primaryMeter?.LastReadingAt ?? DateTime.UtcNow,
+            Math.Round(currentConsumption, 2),
             latestBill?.Amount ?? 0m,
             latestBill?.DueDate,
             outstandingBalance,

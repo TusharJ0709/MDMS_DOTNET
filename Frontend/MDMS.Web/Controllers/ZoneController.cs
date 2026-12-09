@@ -483,6 +483,7 @@ public sealed class ZoneController(MdmsApiClient api) : Controller
     public async Task<IActionResult> CreateCustomer(
         string name, string email, string phone, string? initialPassword, CancellationToken ct)
     {
+        phone = phone?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(email))
         {
             TempData["Error"] = "Customer name and email are required.";
@@ -514,6 +515,7 @@ public sealed class ZoneController(MdmsApiClient api) : Controller
     public async Task<IActionResult> UpdateCustomer(
         string userId, string name, string email, string phone, string status, CancellationToken ct)
     {
+        phone = phone?.Trim() ?? string.Empty;
         try
         {
             var zoneId = await GetAssignedZoneIdAsync(ct);
