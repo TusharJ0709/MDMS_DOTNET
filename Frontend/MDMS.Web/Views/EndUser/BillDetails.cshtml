@@ -8,6 +8,10 @@
 {
     <div class="alert alert-danger alert-dismissible fade show">@errMsg<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
 }
+@if (TempData["Success"] is string successMsg)
+{
+    <div class="alert alert-success alert-dismissible fade show">@successMsg<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+}
 
 @if (!string.IsNullOrEmpty(Model.ErrorMessage))
 {
@@ -41,7 +45,56 @@
             <a asp-action="DownloadBillPdf" asp-route-id="@bill.Id" class="btn btn-primary btn-sm">Download PDF</a>
         </div>
     </div>
+    <div class="card-footer small text-muted">
+        Opening reading: <strong>@bill.OpeningReading.ToString("N2") kWh</strong>
+        <span class="mx-2">·</span> Closing reading: <strong>@bill.ClosingReading.ToString("N2") kWh</strong>
+        <span class="mx-2">·</span> Consumption: <strong>@bill.ConsumptionKwh.ToString("N2") kWh</strong>
+        <span class="mx-2">·</span> Tariff: <strong>â‚¹@bill.TariffPerKwh.ToString("N2") / kWh</strong>
+    </div>
 </div>
+
+@if (!string.Equals(bill.Status, "Paid", StringComparison.OrdinalIgnoreCase))
+{
+    <section class="card mb-4">
+        <div class="card-body d-flex flex-wrap justify-content-between align-items-end gap-3">
+            <div>
+                <h2 class="h5 fw-bold mb-1">Pay this bill</h2>
+                <p class="small text-muted mb-0">Simulated payment only. No payment details are collected.</p>
+            </div>
+            <form asp-action="PayBill" method="post" class="d-flex flex-wrap gap-2 align-items-end">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@bill.Id" />
+                <div>
+                    <label class="form-label" for="paymentMethod">Method</label>
+                    <select id="paymentMethod" name="method" class="form-select" required>
+                        <option>UPI</option>
+                        <option>Card</option>
+                        <option>Net Banking</option>
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary">Pay bill</button>
+            </form>
+        </div>
+    </section>
+}
+
+@if (Model.Payments.Count > 0)
+{
+    <section class="card mb-4">
+        <div class="card-header">Payment attempts</div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead><tr><th>Date</th><th>Reference</th><th>Method</th><th>Amount</th><th>Status</th></tr></thead>
+                <tbody>
+                @foreach (var payment in Model.Payments)
+                {
+                    <tr><td>@payment.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td><td class="font-monospace">@payment.ReferenceNumber</td><td>@payment.Method</td><td>â‚¹@payment.Amount.ToString("N2")</td><td><partial name="Partials/_StatusBadge" model="payment.Status" /></td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
 
 <div class="table-responsive bg-body rounded shadow-sm border">
     <table class="table table-sm table-striped mb-0">

@@ -25,7 +25,10 @@ public sealed class OperationsReadService(ApplicationDbContext db) : IOperations
                 a.Title,
                 a.Severity,
                 a.Status,
-                a.CreatedAt))
+                a.CreatedAt,
+                a.ConsumptionKwh,
+                a.ThresholdKwh,
+                a.BillingMonth))
             .ToListAsync(cancellationToken);
     }
 
@@ -68,7 +71,10 @@ public sealed class OperationsReadService(ApplicationDbContext db) : IOperations
                 a.Title,
                 a.Severity,
                 a.Status,
-                a.CreatedAt))
+                a.CreatedAt,
+                a.ConsumptionKwh,
+                a.ThresholdKwh,
+                a.BillingMonth))
             .ToListAsync(cancellationToken);
 
         return new PagedResultDto<AlertDto>(items, page, pageSize, totalCount);

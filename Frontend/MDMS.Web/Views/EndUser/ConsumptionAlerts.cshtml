@@ -1,0 +1,29 @@
+@using MDMS.Web.Views.Shared
+@model MDMS.Web.ViewModels.EndUserConsumptionAlertsViewModel
+@{ ViewData["Title"] = "Consumption Alerts"; }
+
+<partial name="Partials/_PageHeader" model='new PageHeaderViewModel("Consumption alerts", "High-consumption alerts for your meters")' />
+
+@if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+{
+    <partial name="Partials/_ErrorState" model='new ErrorStateViewModel(Model.ErrorMessage)' />
+    return;
+}
+@if (Model.Alerts.Count == 0)
+{
+    <partial name="Partials/_EmptyState" model='new EmptyStateViewModel("No high-consumption alerts", "Alerts appear when a billing period exceeds the configured threshold.")' />
+}
+else
+{
+    <div class="table-responsive border">
+        <table class="table table-hover align-middle">
+            <thead><tr><th>Period</th><th>Meter</th><th>Consumption</th><th>Threshold</th><th>Status</th><th>Detected</th></tr></thead>
+            <tbody>
+            @foreach (var alert in Model.Alerts)
+            {
+                <tr><td>@alert.BillingMonth</td><td class="font-monospace">@alert.MeterId</td><td>@alert.ConsumptionKwh.ToString("N2") kWh</td><td>@alert.ThresholdKwh.ToString("N2") kWh</td><td><partial name="Partials/_StatusBadge" model="alert.Status" /></td><td>@alert.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

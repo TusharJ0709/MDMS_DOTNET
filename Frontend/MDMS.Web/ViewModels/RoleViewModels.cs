@@ -12,6 +12,7 @@ public sealed class EndUserDashboardViewModel
 public sealed class EndUserBillsViewModel
 {
     public IReadOnlyList<BillDto> Bills { get; init; } = [];
+    public IReadOnlyList<MeterDto> AvailableMeters { get; init; } = [];
     public string? SelectedStatus { get; init; }
     public string? Month { get; init; }
     public string? Search { get; init; }
@@ -27,6 +28,25 @@ public sealed class EndUserBillsViewModel
 public sealed class EndUserBillDetailsViewModel
 {
     public BillDetailsDto? Bill { get; init; }
+    public IReadOnlyList<PaymentTransactionDto> Payments { get; init; } = [];
+    public string? ErrorMessage { get; init; }
+}
+
+public sealed class EndUserConsumptionAlertsViewModel
+{
+    public IReadOnlyList<HighConsumptionAlertDto> Alerts { get; init; } = [];
+    public string? ErrorMessage { get; init; }
+}
+
+public sealed class EndUserMeterCommandListViewModel
+{
+    public IReadOnlyList<MeterDto> Meters { get; init; } = [];
+    public string? ErrorMessage { get; init; }
+}
+
+public sealed class MeterCommandRequestViewModel
+{
+    public BulkCommandRequestResultDto? Request { get; init; }
     public string? ErrorMessage { get; init; }
 }
 

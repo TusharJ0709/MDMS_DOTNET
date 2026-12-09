@@ -1,0 +1,76 @@
+@using MDMS.Web.Views.Shared
+@model MDMS.Web.ViewModels.MeterCommandRequestViewModel
+@{
+    ViewData["Title"] = "Command request";
+    var request = Model.Request;
+    var isActive = request is not null && request.Status is "Pending" or "Queued" or "Processing";
+}
+
+<partial name="Partials/_PageHeader" model='new PageHeaderViewModel("Command request", "Bulk request status and individual meter results", Url.Action("Index"), "New request")' />
+
+@if (TempData["Success"] is string success)
+{
+    <div class="alert alert-success">@success</div>
+}
+@if (TempData["Error"] is string retryError)
+{
+    <div class="alert alert-warning">@retryError</div>
+}
+
+@if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+{
+    <partial name="Partials/_ErrorState" model='new ErrorStateViewModel(Model.ErrorMessage)' />
+    return;
+}
+@if (request is null)
+{
+    <partial name="Partials/_EmptyState" model='new EmptyStateViewModel("Request not found", "The command request may have been removed.")' />
+    return;
+}
+
+<section class="card mb-4">
+    <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <div class="small text-muted">Request ID <span class="font-monospace">@request.Id</span></div>
+            <h2 class="h5 fw-bold my-1">@request.CommandType</h2>
+            <div class="small text-muted">Submitted @request.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</div>
+        </div>
+        <div class="text-end">
+            <partial name="Partials/_StatusBadge" model="request.Status" />
+            <div class="small text-muted mt-2">@request.SucceededCount succeeded · @request.FailedCount failed · @request.CommandCount total</div>
+            @if (request.Commands.Any(c => c.Status == "Pending"))
+            {
+                <form asp-action="RetryPending" method="post" class="mt-2">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="requestId" value="@request.Id" />
+                    <button type="submit" class="btn btn-outline-primary btn-sm">Retry pending commands</button>
+                </form>
+            }
+        </div>
+    </div>
+</section>
+
+<div class="table-responsive border">
+    <table class="table table-hover align-middle">
+        <thead><tr><th>Meter</th><th>Status</th><th>Attempts</th><th>Result</th><th>Updated</th></tr></thead>
+        <tbody>
+        @foreach (var command in request.Commands)
+        {
+            <tr>
+                <td class="font-monospace">@command.MeterId</td>
+                <td><partial name="Partials/_StatusBadge" model="command.Status" /></td>
+                <td>@command.AttemptCount</td>
+                <td>@(command.Result ?? "Waiting for worker")</td>
+                <td>@command.UpdatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm:ss")</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+
+@section Scripts {
+    @if (isActive)
+    {
+        <script>window.setTimeout(() => window.location.reload(), 5000);</script>
+    }
+}

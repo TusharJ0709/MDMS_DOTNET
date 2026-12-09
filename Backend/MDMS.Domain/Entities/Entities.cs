@@ -60,6 +60,10 @@ public class Bill
     public string UserId { get; set; } = "";
     public string MeterId { get; set; } = "";
     public string Month { get; set; } = "";       // "2026-10"
+    public decimal OpeningReading { get; set; }
+    public decimal ClosingReading { get; set; }
+    public decimal ConsumptionKwh { get; set; }
+    public decimal TariffPerKwh { get; set; }
     public decimal Amount { get; set; }
     public DateOnly DueDate { get; set; }
     public string Status { get; set; } = "";
@@ -139,6 +143,47 @@ public class Alert
     public string Severity { get; set; } = "";
     public string Status { get; set; } = "";
     public DateTime CreatedAt { get; set; }
+    public decimal? ConsumptionKwh { get; set; }
+    public decimal? ThresholdKwh { get; set; }
+    public string? BillingMonth { get; set; }
+}
+
+public class PaymentTransaction
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string BillId { get; set; } = "";
+    public string UserId { get; set; } = "";
+    public string ReferenceNumber { get; set; } = "";
+    public decimal Amount { get; set; }
+    public string Method { get; set; } = "";
+    public string Status { get; set; } = "";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class BulkCommandRequest
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string RequestedBy { get; set; } = "";
+    public string? ZoneId { get; set; }
+    public string CommandType { get; set; } = "";
+    public string Status { get; set; } = "Pending";
+    public int CommandCount { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class MeterCommand
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string BulkCommandRequestId { get; set; } = "";
+    public string MeterId { get; set; } = "";
+    public string CommandType { get; set; } = "";
+    public string Status { get; set; } = "Pending";
+    public int AttemptCount { get; set; }
+    public string? Result { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? CompletedAt { get; set; }
 }
 
 public class AppNotification

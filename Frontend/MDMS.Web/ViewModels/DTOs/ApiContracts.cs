@@ -20,16 +20,33 @@ public sealed record MeterReadingsResponseDto(
 
 public sealed record BillDto(
     string Id, string UserId, string MeterId, string Month, decimal Amount,
-    DateOnly DueDate, string Status, DateOnly? PaidOn);
+    DateOnly DueDate, string Status, DateOnly? PaidOn, decimal ConsumptionKwh = 0m, decimal TariffPerKwh = 0m);
 
 public sealed record BillDayDto(string Id, DateOnly Date, double Reading, double Consumption, decimal Cost);
 public sealed record BillDetailsDto(
     string Id, string UserId, string MeterId, string Month, decimal Amount,
-    DateOnly DueDate, string Status, DateOnly? PaidOn, IReadOnlyList<BillDayDto> DailyBreakdown);
+    DateOnly DueDate, string Status, DateOnly? PaidOn, IReadOnlyList<BillDayDto> DailyBreakdown,
+    decimal OpeningReading = 0m, decimal ClosingReading = 0m, decimal ConsumptionKwh = 0m, decimal TariffPerKwh = 0m);
 
 public sealed record AlertDto(
     string Id, string ZoneId, string ZoneName, string MeterId,
-    string Title, string Severity, string Status, DateTime CreatedAt);
+    string Title, string Severity, string Status, DateTime CreatedAt,
+    decimal? ConsumptionKwh = null, decimal? ThresholdKwh = null, string? BillingMonth = null);
+
+public sealed record PaymentTransactionDto(
+    string Id, string BillId, string ReferenceNumber, decimal Amount, string Method, string Status, DateTime CreatedAt);
+public sealed record MockPaymentResultDto(bool Succeeded, string? Error, PaymentTransactionDto? Transaction, string BillStatus);
+public sealed record BillingWorkflowResultDto(bool Succeeded, string? Error, BillDetailsDto? Bill, bool HighConsumptionAlertCreated = false);
+public sealed record HighConsumptionAlertDto(
+    string Id, string MeterId, string ZoneId, string ZoneName, string BillingMonth,
+    decimal ConsumptionKwh, decimal ThresholdKwh, string Status, DateTime CreatedAt);
+public sealed record MeterCommandResultDto(
+    string Id, string MeterId, string CommandType, string Status, int AttemptCount, string? Result,
+    DateTime CreatedAt, DateTime UpdatedAt, DateTime? CompletedAt);
+public sealed record BulkCommandRequestResultDto(
+    string Id, string CommandType, string Status, int CommandCount, int SucceededCount, int FailedCount,
+    DateTime CreatedAt, DateTime UpdatedAt, IReadOnlyList<MeterCommandResultDto> Commands);
+public sealed record BulkCommandSubmissionResultDto(bool Succeeded, string? Error, BulkCommandRequestResultDto? Request);
 
 public sealed record NotificationDto(
     string Id, string UserId, string Title, string Message, string Type, bool Read, DateTime CreatedAt);

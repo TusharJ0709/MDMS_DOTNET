@@ -36,6 +36,7 @@
         <select name="severity" class="form-select form-select-sm" onchange="this.form.submit()">
             <option value="">All Severities</option>
             <option value="Critical" selected="@(Model.SelectedSeverity == "Critical")">Critical</option>
+            <option value="High" selected="@(Model.SelectedSeverity == "High")">High</option>
             <option value="Warning" selected="@(Model.SelectedSeverity == "Warning")">Warning</option>
         </select>
     </div>
@@ -58,6 +59,7 @@
                 <th>Alert ID</th>
                 <th><a class="text-decoration-none text-body" href="@SortUrl("meterid")">Meter &#8693;</a></th>
                 <th>Title</th>
+                <th>Period use / limit</th>
                 <th><a class="text-decoration-none text-body" href="@SortUrl("severity")">Severity &#8693;</a></th>
                 <th><a class="text-decoration-none text-body" href="@SortUrl("status")">Status &#8693;</a></th>
                 <th><a class="text-decoration-none text-body" href="@SortUrl("createdat")">Created &#8693;</a></th>
@@ -71,6 +73,7 @@
                     <td class="font-monospace">@a.Id</td>
                     <td class="font-monospace">@a.MeterId</td>
                     <td>@a.Title</td>
+                    <td>@if (a.ConsumptionKwh.HasValue) { <span>@a.BillingMonth: @a.ConsumptionKwh.Value.ToString("N2") / @a.ThresholdKwh?.ToString("N2") kWh</span> }</td>
                     <td><partial name="Partials/_StatusBadge" model="a.Severity" /></td>
                     <td><partial name="Partials/_StatusBadge" model="a.Status" /></td>
                     <td class="small text-muted">@a.CreatedAt.ToLocalTime().ToString("dd MMM, HH:mm")</td>

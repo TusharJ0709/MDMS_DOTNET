@@ -8,7 +8,10 @@ public sealed record AlertDto(
     string Title,
     string Severity,
     string Status,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    decimal? ConsumptionKwh = null,
+    decimal? ThresholdKwh = null,
+    string? BillingMonth = null);
 
 public sealed record NotificationDto(
     string Id,

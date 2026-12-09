@@ -8,7 +8,9 @@ public sealed record BillDto(
     decimal Amount,
     DateOnly DueDate,
     string Status,
-    DateOnly? PaidOn);
+    DateOnly? PaidOn,
+    decimal ConsumptionKwh = 0m,
+    decimal TariffPerKwh = 0m);
 
 public sealed record BillDayDto(
     string Id,
@@ -26,4 +28,8 @@ public sealed record BillDetailsDto(
     DateOnly DueDate,
     string Status,
     DateOnly? PaidOn,
-    IReadOnlyList<BillDayDto> DailyBreakdown);
+    IReadOnlyList<BillDayDto> DailyBreakdown,
+    decimal OpeningReading = 0m,
+    decimal ClosingReading = 0m,
+    decimal ConsumptionKwh = 0m,
+    decimal TariffPerKwh = 0m);

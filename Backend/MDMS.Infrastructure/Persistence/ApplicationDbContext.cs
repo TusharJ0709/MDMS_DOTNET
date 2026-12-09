@@ -22,6 +22,9 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     public DbSet<ZoneSettings> ZoneSettings => Set<ZoneSettings>();
     public DbSet<EnterpriseSettings> EnterpriseSettings => Set<EnterpriseSettings>();
     public DbSet<UserNotificationPreference> UserNotificationPreferences => Set<UserNotificationPreference>();
+    public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
+    public DbSet<BulkCommandRequest> BulkCommandRequests => Set<BulkCommandRequest>();
+    public DbSet<MeterCommand> MeterCommands => Set<MeterCommand>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -37,6 +40,11 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
 
         b.Entity<Bill>().HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId);
         b.Entity<Bill>().HasOne<Meter>().WithMany().HasForeignKey(x => x.MeterId);
+        b.Entity<Bill>().HasIndex(x => new { x.MeterId, x.Month }).IsUnique();
+        b.Entity<Bill>().Property(x => x.OpeningReading).HasPrecision(14, 3);
+        b.Entity<Bill>().Property(x => x.ClosingReading).HasPrecision(14, 3);
+        b.Entity<Bill>().Property(x => x.ConsumptionKwh).HasPrecision(14, 3);
+        b.Entity<Bill>().Property(x => x.TariffPerKwh).HasPrecision(12, 4);
 
         b.Entity<BillDay>().HasOne<Bill>().WithMany().HasForeignKey(x => x.BillId);
         b.Entity<MeterReading>().HasOne<Meter>().WithMany().HasForeignKey(x => x.MeterId);
@@ -44,9 +52,26 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
 
         b.Entity<Alert>().HasOne<Zone>().WithMany().HasForeignKey(x => x.ZoneId);
         b.Entity<Alert>().HasOne<Meter>().WithMany().HasForeignKey(x => x.MeterId);
+        b.Entity<Alert>().Property(x => x.ConsumptionKwh).HasPrecision(14, 3);
+        b.Entity<Alert>().Property(x => x.ThresholdKwh).HasPrecision(14, 3);
+        b.Entity<Alert>().HasIndex(x => new { x.MeterId, x.BillingMonth }).IsUnique()
+            .HasFilter("\"BillingMonth\" IS NOT NULL");
 
         b.Entity<Bill>().Property(x => x.Amount).HasPrecision(12, 2);
         b.Entity<BillDay>().Property(x => x.Cost).HasPrecision(12, 2);
+
+        b.Entity<PaymentTransaction>().Property(x => x.Amount).HasPrecision(12, 2);
+        b.Entity<PaymentTransaction>().HasOne<Bill>().WithMany().HasForeignKey(x => x.BillId);
+        b.Entity<PaymentTransaction>().HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId);
+        b.Entity<PaymentTransaction>().HasIndex(x => x.ReferenceNumber).IsUnique();
+        b.Entity<PaymentTransaction>().HasIndex(x => x.BillId).IsUnique()
+            .HasFilter("\"Status\" = 'Succeeded'");
+
+        b.Entity<BulkCommandRequest>().HasOne<Zone>().WithMany().HasForeignKey(x => x.ZoneId);
+        b.Entity<BulkCommandRequest>().HasIndex(x => x.CreatedAt);
+        b.Entity<MeterCommand>().HasOne<BulkCommandRequest>().WithMany().HasForeignKey(x => x.BulkCommandRequestId);
+        b.Entity<MeterCommand>().HasOne<Meter>().WithMany().HasForeignKey(x => x.MeterId);
+        b.Entity<MeterCommand>().HasIndex(x => new { x.BulkCommandRequestId, x.MeterId }).IsUnique();
 
         b.Entity<AppNotification>().HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId);
         b.Entity<ZoneSettings>().HasOne<Zone>().WithMany().HasForeignKey(x => x.ZoneId);

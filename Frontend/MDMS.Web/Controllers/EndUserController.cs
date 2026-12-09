@@ -38,6 +38,7 @@ public sealed class EndUserController(MdmsApiClient api) : Controller
         try
         {
             var dash = await api.GetEndUserDashboardAsync(ct: ct);
+            var meters = dash is not null ? await api.GetMetersAsync(ownerId: dash.CustomerId, ct: ct) : [];
             var paged = await api.GetBillsPagedAsync(
                 userId: dash?.CustomerId,
                 status: status,
@@ -52,6 +53,7 @@ public sealed class EndUserController(MdmsApiClient api) : Controller
             return View(new EndUserBillsViewModel
             {
                 Bills = paged?.Items ?? [],
+                AvailableMeters = meters,
                 SelectedStatus = status,
                 Month = month,
                 Search = q,
@@ -74,12 +76,56 @@ public sealed class EndUserController(MdmsApiClient api) : Controller
         try
         {
             var bill = await api.GetBillByIdAsync(id, ct);
-            return View(new EndUserBillDetailsViewModel { Bill = bill });
+            var payments = bill is not null ? await api.GetPaymentsAsync(id, ct) : [];
+            return View(new EndUserBillDetailsViewModel { Bill = bill, Payments = payments });
         }
         catch (HttpRequestException)
         {
             return View(new EndUserBillDetailsViewModel { ErrorMessage = OfflineMsg });
         }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> GenerateBill(string meterId, string month, CancellationToken ct)
+    {
+        try
+        {
+            var (ok, result, error) = await api.GenerateBillAsync(meterId, month, ct);
+            if (!ok || result?.Bill is null)
+                TempData["Error"] = error ?? result?.Error ?? "Could not generate the bill.";
+            else
+                TempData["Success"] = result.HighConsumptionAlertCreated
+                    ? $"Bill {result.Bill.Month} generated. A high-consumption alert was also recorded."
+                    : $"Bill {result.Bill.Month} generated successfully.";
+        }
+        catch (HttpRequestException) { TempData["Error"] = OfflineMsg; }
+        return RedirectToAction(nameof(Bills));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> PayBill(string id, string method, CancellationToken ct)
+    {
+        try
+        {
+            var (ok, result, error) = await api.PayMockBillAsync(id, method, ct);
+            if (!ok || result is null)
+                TempData["Error"] = error ?? "Could not complete payment.";
+            else if (result.Succeeded)
+                TempData["Success"] = $"Simulated payment succeeded. Reference: {result.Transaction?.ReferenceNumber}";
+            else
+                TempData["Error"] = result.Error ?? "The simulated payment failed. The bill remains unpaid.";
+        }
+        catch (HttpRequestException) { TempData["Error"] = OfflineMsg; }
+        return RedirectToAction(nameof(BillDetails), new { id });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> ConsumptionAlerts(CancellationToken ct)
+    {
+        try { return View(new EndUserConsumptionAlertsViewModel { Alerts = await api.GetHighConsumptionAlertsAsync(ct: ct) }); }
+        catch (HttpRequestException) { return View(new EndUserConsumptionAlertsViewModel { ErrorMessage = OfflineMsg }); }
     }
 
     [HttpGet]

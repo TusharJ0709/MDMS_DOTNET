@@ -28,6 +28,31 @@
     return;
 }
 
+<section class="card mb-4">
+    <div class="card-body">
+        <h2 class="h5 fw-bold mb-1">Generate a bill</h2>
+        <p class="small text-muted mb-3">Choose a meter and billing month. The bill uses saved readings and the configured fixed tariff.</p>
+        <form asp-action="GenerateBill" method="post" class="row g-2 align-items-end">
+            @Html.AntiForgeryToken()
+            <div class="col-md-5">
+                <label class="form-label" for="billMeterId">Meter</label>
+                <select id="billMeterId" name="meterId" class="form-select" required>
+                    <option value="">Select meter</option>
+                    @foreach (var meter in Model.AvailableMeters)
+                    {
+                        <option value="@meter.Id">@meter.Id - @meter.Address</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="billMonth">Billing month</label>
+                <input id="billMonth" type="month" name="month" class="form-control" value="@DateTime.Today.ToString("yyyy-MM")" required />
+            </div>
+            <div class="col-md-auto"><button type="submit" class="btn btn-primary">Generate bill</button></div>
+        </form>
+    </div>
+</section>
+
 <form method="get" class="row g-2 mb-3">
     <div class="col-md-3">
         <input name="q" value="@Model.Search" class="form-control form-control-sm" placeholder="Search bill or meter ID..." />
@@ -39,6 +64,7 @@
         <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
             <option value="">All Statuses</option>
             <option value="Paid" selected="@(Model.SelectedStatus == "Paid")">Paid</option>
+            <option value="Unpaid" selected="@(Model.SelectedStatus == "Unpaid")">Unpaid</option>
             <option value="Pending" selected="@(Model.SelectedStatus == "Pending")">Pending</option>
             <option value="Overdue" selected="@(Model.SelectedStatus == "Overdue")">Overdue</option>
         </select>
@@ -59,6 +85,7 @@ else
                 <tr>
                     <th><a class="text-decoration-none text-body" href="@SortUrl("month")">Month &#8693;</a></th>
                     <th><a class="text-decoration-none text-body" href="@SortUrl("meterid")">Meter ID &#8693;</a></th>
+                    <th>Consumption</th>
                     <th><a class="text-decoration-none text-body" href="@SortUrl("amount")">Amount &#8693;</a></th>
                     <th><a class="text-decoration-none text-body" href="@SortUrl("duedate")">Due Date &#8693;</a></th>
                     <th><a class="text-decoration-none text-body" href="@SortUrl("status")">Status &#8693;</a></th>
@@ -71,6 +98,7 @@ else
                     <tr>
                         <td class="fw-semibold">@b.Month</td>
                         <td class="font-monospace">@b.MeterId</td>
+                        <td>@b.ConsumptionKwh.ToString("N2") kWh</td>
                         <td>₹@b.Amount.ToString("N2")</td>
                         <td>@b.DueDate.ToString("dd MMM yyyy")</td>
                         <td><partial name="Partials/_StatusBadge" model="b.Status" /></td>

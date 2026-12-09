@@ -115,6 +115,23 @@ public sealed class MdmsApiClient(HttpClient http)
     public Task<BillDetailsDto?> GetBillByIdAsync(string id, CancellationToken ct = default) =>
         GetOrNullAsync<BillDetailsDto>($"api/bills/{Uri.EscapeDataString(id)}", ct);
 
+    public async Task<(bool Ok, BillingWorkflowResultDto? Result, string? Error)> GenerateBillAsync(string meterId, string month, CancellationToken ct = default)
+    {
+        using var response = await _http.PostAsJsonAsync("api/billing/generate", new { MeterId = meterId, Month = month }, ct);
+        if (!response.IsSuccessStatusCode) return (false, null, await ExtractErrorAsync(response, "Could not generate bill.", ct));
+        return (true, await response.Content.ReadFromJsonAsync<BillingWorkflowResultDto>(cancellationToken: ct), null);
+    }
+
+    public async Task<(bool Ok, MockPaymentResultDto? Result, string? Error)> PayMockBillAsync(string billId, string method, CancellationToken ct = default)
+    {
+        using var response = await _http.PostAsJsonAsync($"api/bills/{Uri.EscapeDataString(billId)}/payments/mock", new { Method = method }, ct);
+        if (!response.IsSuccessStatusCode) return (false, null, await ExtractErrorAsync(response, "Could not complete the simulated payment.", ct));
+        return (true, await response.Content.ReadFromJsonAsync<MockPaymentResultDto>(cancellationToken: ct), null);
+    }
+
+    public async Task<IReadOnlyList<PaymentTransactionDto>> GetPaymentsAsync(string billId, CancellationToken ct = default) =>
+        await _http.GetFromJsonAsync<List<PaymentTransactionDto>>($"api/bills/{Uri.EscapeDataString(billId)}/payments", ct) ?? [];
+
     public async Task<(byte[]? Bytes, string FileName)> DownloadBillPdfAsync(string id, CancellationToken ct = default)
     {
         using var response = await _http.GetAsync($"api/bills/{Uri.EscapeDataString(id)}/pdf", ct);
@@ -129,6 +146,26 @@ public sealed class MdmsApiClient(HttpClient http)
     // Alerts, Notifications, Audit Logs & Settings
     public async Task<IReadOnlyList<AlertDto>> GetAlertsAsync(string? zoneId = null, string? severity = null, string? status = null, CancellationToken ct = default) =>
         await _http.GetFromJsonAsync<List<AlertDto>>($"api/alerts{BuildQuery(("zoneId", zoneId), ("severity", severity), ("status", status))}", ct) ?? [];
+
+    public async Task<IReadOnlyList<HighConsumptionAlertDto>> GetHighConsumptionAlertsAsync(string? zoneId = null, CancellationToken ct = default) =>
+        await _http.GetFromJsonAsync<List<HighConsumptionAlertDto>>($"api/high-consumption-alerts{BuildQuery(("zoneId", zoneId))}", ct) ?? [];
+
+    public async Task<(bool Ok, BulkCommandSubmissionResultDto? Result, string? Error)> SubmitBulkMeterCommandAsync(
+        IReadOnlyList<string> meterIds, string commandType, CancellationToken ct = default)
+    {
+        using var response = await _http.PostAsJsonAsync("api/meter-commands/bulk", new { MeterIds = meterIds, CommandType = commandType }, ct);
+        if (!response.IsSuccessStatusCode) return (false, null, await ExtractErrorAsync(response, "Could not queue meter commands.", ct));
+        return (true, await response.Content.ReadFromJsonAsync<BulkCommandSubmissionResultDto>(cancellationToken: ct), null);
+    }
+
+    public Task<BulkCommandRequestResultDto?> GetBulkMeterCommandAsync(string requestId, CancellationToken ct = default) =>
+        GetOrNullAsync<BulkCommandRequestResultDto>($"api/meter-commands/{Uri.EscapeDataString(requestId)}", ct);
+
+    public async Task<(bool Ok, string? Error)> RetryPendingMeterCommandsAsync(string requestId, CancellationToken ct = default)
+    {
+        using var response = await _http.PostAsync($"api/meter-commands/{Uri.EscapeDataString(requestId)}/retry", null, ct);
+        return response.IsSuccessStatusCode ? (true, null) : (false, await ExtractErrorAsync(response, "Could not retry pending commands.", ct));
+    }
 
     public Task<PagedResultDto<AlertDto>?> GetAlertsPagedAsync(
         string? zoneId = null, string? severity = null, string? status = null, string? meterId = null, string? q = null, string? sortBy = null, string? sortDir = null, int page = 1, int pageSize = 10, CancellationToken ct = default) =>

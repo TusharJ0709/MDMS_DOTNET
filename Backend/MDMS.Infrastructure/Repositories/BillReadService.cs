@@ -34,7 +34,9 @@ public sealed class BillReadService(ApplicationDbContext db) : IBillReadService
                 b.Amount,
                 b.DueDate,
                 b.Status,
-                b.PaidOn))
+                b.PaidOn,
+                b.ConsumptionKwh,
+                b.TariffPerKwh))
             .ToListAsync(cancellationToken);
     }
 
@@ -108,7 +110,9 @@ public sealed class BillReadService(ApplicationDbContext db) : IBillReadService
                 b.Amount,
                 b.DueDate,
                 b.Status,
-                b.PaidOn))
+                b.PaidOn,
+                b.ConsumptionKwh,
+                b.TariffPerKwh))
             .ToListAsync(cancellationToken);
 
         return new PagedResultDto<BillDto>(items, page, pageSize, totalCount);
@@ -146,6 +150,10 @@ public sealed class BillReadService(ApplicationDbContext db) : IBillReadService
             bill.DueDate,
             bill.Status,
             bill.PaidOn,
-            dailyBreakdown);
+            dailyBreakdown,
+            bill.OpeningReading,
+            bill.ClosingReading,
+            bill.ConsumptionKwh,
+            bill.TariffPerKwh);
     }
 }

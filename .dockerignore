@@ -1,0 +1,11 @@
+.git
+.vs
+**/bin
+**/obj
+**/appsettings.json
+**/appsettings.*.json
+**/launchSettings.json
+.env
+TestResults
+*.user
+*.suo

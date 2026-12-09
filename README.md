@@ -92,3 +92,28 @@ dotnet test Tests/MDMS.Tests/MDMS.Tests.csproj
 
 ---
 
+
+## Phase 3: Billing, Payments, Alerts and Meter Commands
+
+- End Users can generate bills for their own meters and a `YYYY-MM` period. The Backend calculates closing minus opening reading, applies `Billing:RatePerKwh` (default 5 per kWh), stores the bill and daily breakdown, and enforces one bill per meter and period.
+- Bill details offer UPI, Card and Net Banking payment simulation. Each attempt is persisted with a mock reference, amount, method, result and timestamp. Success marks the bill Paid; failure keeps it Unpaid. The mock has a configurable `Payments:MockFailureRate` (default 0.15) and does not call a provider or collect card details.
+- Bill generation creates a high-consumption alert when period use exceeds `Alerts:HighConsumptionThresholdKwh` (default 200 kWh). End Users see their own alerts; Zone Admins see alerts for their assigned zone; Enterprise Admins can see cross-zone alerts.
+- Enterprise and Zone Admins can submit `Ping Meter` or `Request Latest Reading` for active meters. The API persists a request and a command per meter, RabbitMQ transports each command, and `MDMS.Worker` stores the simulated outcome. The request screen refreshes while processing and supports retrying pending messages after a broker outage.
+
+## Docker Compose
+
+Docker Compose starts all five services: MDMS.Web, MDMS.API, MDMS.Worker, PostgreSQL and RabbitMQ. They share a Compose network. PostgreSQL data lives in the named `mdms-postgres-data` volume. The API applies migrations and seeds the development dataset when it starts.
+
+From the repository root:
+
+```powershell
+Copy-Item .env.example .env
+# Edit .env and replace the local passwords and JWT signing key.
+docker compose up --build
+```
+
+For a local demonstration, Compose also has development-only defaults, so `docker compose up --build` works without `.env`. The Web UI is at `http://localhost:5095`, API Swagger is at `http://localhost:5084/swagger`, RabbitMQ AMQP is published on port `5673`, and RabbitMQ management is at `http://localhost:15673`. These host ports avoid the common default RabbitMQ ports; internal containers still communicate over port `5672`. RabbitMQ management uses `RABBITMQ_USER` and `RABBITMQ_PASSWORD` from `.env`.
+
+Stop services with `docker compose down`. This preserves the database volume. `docker compose down -v` also removes the local database.
+
+Configuration variables include `MDMS_JWT_KEY`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`, `BILLING_RATE_PER_KWH`, and `HIGH_CONSUMPTION_THRESHOLD_KWH`. Local runs can set the equivalent `Billing:RatePerKwh`, `Alerts:HighConsumptionThresholdKwh`, and `RabbitMq:*` values through user secrets or environment variables. Compose supplies configuration through the container environment and excludes local appsettings files from the images.

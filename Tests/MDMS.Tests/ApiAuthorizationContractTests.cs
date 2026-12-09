@@ -10,6 +10,7 @@ using MDMS.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace MDMS.Tests;
 
@@ -54,6 +55,7 @@ public sealed class ApiAuthorizationContractTests
         var controller = new BillsController(
             new BillReadService(db),
             new MeterReadService(db),
+            new PaymentWorkflowService(db, new MockPaymentGateway(new ConfigurationBuilder().Build())),
             new ReportService(db, user, scope, auditLogger: null!),
             user,
             scope);
