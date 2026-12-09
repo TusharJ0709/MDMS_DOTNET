@@ -222,24 +222,6 @@ public sealed class EndUserController(MdmsApiClient api) : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> PayBill(string billId, string? paymentReference, CancellationToken ct)
-    {
-        try
-        {
-            var (ok, err) = await api.PayBillAsync(billId, paymentReference, ct);
-            TempData[ok ? "Success" : "Error"] = ok
-                ? $"Bill {billId} paid successfully!"
-                : (err ?? "Payment failed.");
-        }
-        catch (HttpRequestException)
-        {
-            TempData["Error"] = OfflineMsg;
-        }
-        return RedirectToAction(nameof(Bills));
-    }
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
     public async Task<IActionResult> SaveNotificationPreferences(
         bool emailEnabled = false, bool smsEnabled = false, string? returnAction = null, CancellationToken ct = default)
     {

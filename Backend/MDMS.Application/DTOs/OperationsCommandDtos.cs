@@ -2,8 +2,6 @@ namespace MDMS.Application.DTOs;
 
 public sealed record UpdateAlertStatusRequestDto(string Status);
 
-public sealed record PayBillRequestDto(string? PaymentReference = null);
-
 public sealed record UpdateZoneSettingsRequestDto(
     string? ZoneId,
     double HighConsumption,

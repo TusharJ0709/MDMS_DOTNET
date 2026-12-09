@@ -11,16 +11,19 @@
 @if (Model.Data is null) { return; }
 @{ var z = Model.Data; }
 
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 pb-2 border-bottom">
-    <div>
-        <h2 class="h4 fw-bold mb-0">@z.ZoneName Zone Dashboard</h2>
-        <p class="text-muted small mb-0">Single-zone operational overview (Phase 1 preview)</p>
+<section class="card mdms-enterprise-banner mb-4">
+    <div class="card-body d-flex flex-wrap align-items-end justify-content-between gap-3">
+        <div>
+            <div class="mdms-eyebrow">ZONE OPERATIONS · @z.ZoneName</div>
+            <h1 class="h3 fw-bold mb-2">Your service area, at a glance.</h1>
+            <p class="mb-0 opacity-75">Monitor meter activity, consumption trends and unresolved alerts in your assigned zone.</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a asp-action="Meters" class="btn btn-light">Manage meters <span aria-hidden="true">→</span></a>
+            <a asp-action="Reports" class="btn btn-outline-light">Generate report</a>
+        </div>
     </div>
-    <div class="d-flex gap-2">
-        <a asp-action="Meters" class="btn btn-primary btn-sm">Add Meter</a>
-        <a asp-action="Reports" class="btn btn-outline-primary btn-sm">Generate Report</a>
-    </div>
-</div>
+</section>
 
 <div class="row g-3 mb-4">
     <div class="col-md-4">
@@ -34,7 +37,7 @@
     </div>
 </div>
 
-<div class="card shadow-sm">
+<div class="card mdms-chart-card">
     <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
         <span class="fw-bold">Zone Consumption Trend (kWh)</span>
         <div class="btn-group btn-group-sm">

@@ -17,9 +17,10 @@
 @{ var d = Model.Data; }
 
 <!-- Welcome Banner -->
-<div class="card bg-primary text-white shadow-sm mb-4">
+<div class="card mdms-welcome-banner mb-4">
     <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
         <div>
+            <div class="mdms-eyebrow">YOUR ENERGY OVERVIEW</div>
             <h3 class="fw-bold mb-1">Welcome back, @d.CustomerName</h3>
             <p class="mb-0 small opacity-75">
                 @DateTime.Now.ToString("dddd, dd MMM yyyy") &bull; Zone: <strong>@d.ZoneName</strong> &bull; Primary Meter: <span class="font-monospace">@d.PrimaryMeterId</span>
@@ -50,7 +51,7 @@
 <!-- Consumption Overview Chart + Quick Actions -->
 <div class="row g-4">
     <div class="col-lg-8">
-        <div class="card shadow-sm h-100">
+        <div class="card mdms-chart-card h-100">
             <div class="card-header bg-transparent d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <span class="fw-bold">Consumption Overview (kWh)</span>
                 <div class="btn-group btn-group-sm" role="group">
@@ -67,10 +68,10 @@
     </div>
 
     <div class="col-lg-4">
-        <div class="card shadow-sm h-100">
+        <div class="card h-100">
             <div class="card-header bg-transparent fw-bold">Quick Actions</div>
             <div class="card-body d-grid gap-2">
-                <a asp-action="Bills" class="btn btn-primary text-start">Pay Bill &rarr;</a>
+                <a asp-action="Bills" class="btn btn-primary text-start">View Bills &rarr;</a>
                 <a asp-action="Bills" class="btn btn-outline-primary text-start">View Bill History &rarr;</a>
                 <a asp-action="MeterData" class="btn btn-outline-primary text-start">View Detailed Usage &rarr;</a>
                 <a asp-controller="Account" asp-action="ProfileSettings" class="btn btn-outline-secondary text-start">Manage Notifications &rarr;</a>

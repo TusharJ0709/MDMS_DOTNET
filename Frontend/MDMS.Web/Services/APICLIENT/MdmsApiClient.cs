@@ -412,13 +412,6 @@ public sealed class MdmsApiClient(HttpClient http)
         return (false, await ExtractErrorAsync(response, "Failed to update alert status.", ct));
     }
 
-    public async Task<(bool Ok, string? Error)> PayBillAsync(string billId, string? paymentReference = null, CancellationToken ct = default)
-    {
-        using var response = await _http.PostAsJsonAsync($"api/bills/{Uri.EscapeDataString(billId)}/pay", new { PaymentReference = paymentReference }, ct);
-        if (response.IsSuccessStatusCode) return (true, null);
-        return (false, await ExtractErrorAsync(response, "Failed to process payment.", ct));
-    }
-
     public async Task<(bool Ok, string? Error)> SaveZoneSettingsAsync(
         string? zoneId, double highConsumption, double lowConsumption, int abnormalFrequencyHours, int inactiveMeterDays, bool emailEnabled, bool smsEnabled, CancellationToken ct = default)
     {

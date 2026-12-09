@@ -13,6 +13,17 @@
 
 <partial name="Partials/_PageHeader" model='new PageHeaderViewModel("Enterprise Organisation Dashboard", "Cross-zone infrastructure, geographical zone map, consumption and critical alerts")' />
 
+<section class="card mdms-enterprise-banner mb-4">
+    <div class="card-body d-flex flex-wrap align-items-end justify-content-between gap-3">
+        <div>
+            <div class="mdms-eyebrow">ORGANISATION-WIDE OPERATIONS</div>
+            <h2 class="h3 fw-bold mb-2">Energy intelligence, at a glance.</h2>
+            <p class="mb-0 opacity-75">Monitor your service footprint, infrastructure health and critical activity across every zone.</p>
+        </div>
+        <a asp-action="Reports" class="btn btn-light">Explore analytics <span aria-hidden="true">→</span></a>
+    </div>
+</section>
+
 <div class="row g-3 mb-4">
     <div class="col-md-4"><partial name="Partials/_StatCard" model='new StatCardViewModel("Total Zones", e.TotalZones.ToString(), "Operational service regions", Url.Action("Zones"), "Manage zones")' /></div>
     <div class="col-md-4"><partial name="Partials/_StatCard" model='new StatCardViewModel("Total Smart Meters", e.TotalMeters.ToString(), "Across all zones", Url.Action("Meters"), "View all meters")' /></div>
@@ -20,7 +31,7 @@
 </div>
 
 <!-- Enterprise Geographical Zone Map -->
-<div class="card shadow-sm mb-4">
+<div class="card mb-4">
     <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
         <span class="fw-bold">Enterprise Service Zones Map</span>
         <button id="refreshMapBtn" type="button" class="btn btn-sm btn-outline-primary">Refresh Live Markers</button>
@@ -32,13 +43,13 @@
 
 <div class="row g-4">
     <div class="col-lg-7">
-        <div class="card shadow-sm h-100">
+        <div class="card mdms-chart-card h-100">
             <div class="card-header bg-transparent fw-bold">Average Consumption per Zone (kWh)</div>
             <div class="card-body"><canvas id="entZoneBarChart" height="125"></canvas></div>
         </div>
     </div>
     <div class="col-lg-5">
-        <div class="card shadow-sm h-100">
+        <div class="card h-100">
             <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
                 <span class="fw-bold">Recent Critical Alerts</span>
                 <a asp-action="Alerts" class="small text-decoration-none">View All &rarr;</a>

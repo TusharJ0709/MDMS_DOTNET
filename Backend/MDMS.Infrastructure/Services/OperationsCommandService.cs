@@ -49,57 +49,6 @@ public sealed class OperationsCommandService(
         return new EntityCommandResultDto(true, null, alert.Id);
     }
 
-    public async Task<EntityCommandResultDto> PayBillAsync(string billId, string? paymentReference, CancellationToken ct = default)
-    {
-        if (string.IsNullOrWhiteSpace(billId))
-            return new EntityCommandResultDto(false, "Bill ID is required.", null);
-
-        var bill = await db.Bills.FirstOrDefaultAsync(b => b.Id == billId.Trim(), ct);
-        if (bill is null)
-            return new EntityCommandResultDto(false, "Bill not found.", billId);
-
-        if (currentUser.IsEndUser && !string.Equals(bill.UserId, currentUser.DomainUserId, StringComparison.OrdinalIgnoreCase))
-            return new EntityCommandResultDto(false, "Access denied: you can only pay your own bills.", billId);
-
-        if (currentUser.IsZoneAdmin)
-        {
-            var adminZoneId = await zoneScope.ResolveZoneAdminZoneIdAsync(ct);
-            var meterZone = await db.Meters
-                .Where(m => m.Id == bill.MeterId)
-                .Select(m => m.ZoneId)
-                .FirstOrDefaultAsync(ct);
-
-            if (string.IsNullOrWhiteSpace(adminZoneId) ||
-                !string.Equals(meterZone, adminZoneId, StringComparison.OrdinalIgnoreCase))
-            {
-                return new EntityCommandResultDto(false, "Access denied: bill belongs to another zone.", billId);
-            }
-        }
-
-        if (bill.Status.Equals("Paid", StringComparison.OrdinalIgnoreCase))
-            return new EntityCommandResultDto(false, "This bill is already marked as Paid.", bill.Id);
-
-        bill.Status = "Paid";
-        bill.PaidOn = DateOnly.FromDateTime(DateTime.UtcNow);
-
-        db.Set<AppNotification>().Add(new AppNotification
-        {
-            Id = $"ntf-{Guid.NewGuid().ToString("N")[..6]}",
-            UserId = bill.UserId,
-            Title = $"Payment Received — {bill.Month}",
-            Message = $"Bill {bill.Id} for ₹{bill.Amount:N2} (Meter {bill.MeterId}) was settled on {bill.PaidOn:yyyy-MM-dd}.",
-            Type = "billing",
-            Read = false,
-            CreatedAt = DateTime.UtcNow
-        });
-
-        await db.SaveChangesAsync(ct);
-        var refNote = string.IsNullOrWhiteSpace(paymentReference) ? string.Empty : $" Ref:{paymentReference.Trim()}";
-        await auditLogger.LogAsync("PayBill", $"Bill:{bill.Id} (₹{bill.Amount:N2}{refNote})", "Success", ct);
-
-        return new EntityCommandResultDto(true, null, bill.Id);
-    }
-
     public async Task<EntityCommandResultDto> UpdateZoneSettingsAsync(UpdateZoneSettingsRequestDto request, CancellationToken ct = default)
     {
         var adminZoneId = currentUser.IsZoneAdmin ? await zoneScope.ResolveZoneAdminZoneIdAsync(ct) : null;

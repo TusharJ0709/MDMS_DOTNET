@@ -1,53 +1,53 @@
 @model MDMS.Web.ViewModels.Account.LoginViewModel
-@{ ViewData["Title"] = "Login"; }
+@{
+    ViewData["Title"] = "Sign in";
+}
 
-<div class="row justify-content-center py-4">
-    <div class="col-md-6 col-lg-5">
-        <div class="card shadow-sm">
-            <div class="card-body p-4">
-                <h3 class="fw-bold mb-1">Sign in to MDMS</h3>
-                <p class="text-muted small mb-4">Authenticated access for Enterprise Admins, Zone Admins, and Consumers.</p>
+<div class="mdms-auth-page">
+    <section class="mdms-auth-card" aria-labelledby="loginTitle">
+        <a class="mdms-brand mdms-auth-brand text-decoration-none" asp-controller="Home" asp-action="Index" aria-label="MDMS home">
+            <span class="mdms-brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false">
+                    <path d="M5 18V9m7 9V5m7 13v-6M3.5 18.5h17" />
+                </svg>
+            </span>
+            <span>MDMS</span>
+        </a>
 
-                <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small" role="alert"></div>
-
-                <form asp-action="Login" method="post" novalidate>
-                    @Html.AntiForgeryToken()
-                    <div class="mb-3">
-                        <label asp-for="Email" class="form-label">Email Address <span class="text-danger">*</span></label>
-                        <input asp-for="Email" class="form-control" placeholder="name@example.com" autocomplete="username" />
-                        <span asp-validation-for="Email" class="text-danger small"></span>
-                    </div>
-
-                    <div class="mb-3">
-                        <label asp-for="Password" class="form-label">Password <span class="text-danger">*</span></label>
-                        <div class="input-group">
-                            <input asp-for="Password" id="loginPassword" class="form-control" placeholder="Enter password" autocomplete="current-password" />
-                            <button type="button" class="btn btn-outline-secondary" onclick="togglePwd('loginPassword', this)">Show</button>
-                        </div>
-                        <span asp-validation-for="Password" class="text-danger small"></span>
-                    </div>
-
-                    <div class="d-flex justify-content-between align-items-center mb-3">
-                        <div class="form-check">
-                            <input asp-for="RememberMe" class="form-check-input" />
-                            <label asp-for="RememberMe" class="form-check-label small">Remember me</label>
-                        </div>
-                        <a href="/forgot-password" class="small text-decoration-none">Forgot Password?</a>
-                    </div>
-
-                    <button type="submit" class="btn btn-primary w-100">Sign In</button>
-                </form>
-
-                <hr class="my-4" />
-                <div class="small text-muted">
-                    <div class="fw-semibold mb-1">Development Seed Accounts (Password: <code>Pass@1234</code>):</div>
-                    <div>Enterprise Admin: <code>enterprise@mdms.local</code></div>
-                    <div>Zone Admin: <code>zoneadmin@mdms.local</code></div>
-                    <div>End-User: <code>customer@mdms.local</code></div>
-                </div>
-            </div>
+        <div class="mdms-auth-heading">
+            <h1 id="loginTitle">Sign in</h1>
+            <p>Access your utility operations workspace.</p>
         </div>
-    </div>
+
+        @if (!ViewData.ModelState.IsValid)
+        {
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small" role="alert"></div>
+        }
+
+        <form asp-action="Login" method="post" novalidate>
+            @Html.AntiForgeryToken()
+            <div class="mb-3">
+                <label asp-for="Email" class="form-label">Email address</label>
+                <input asp-for="Email" class="form-control" placeholder="name@example.com" autocomplete="username" />
+                <span asp-validation-for="Email" class="text-danger small"></span>
+            </div>
+
+            <div class="mb-2">
+                <label asp-for="Password" class="form-label">Password</label>
+                <div class="input-group">
+                    <input asp-for="Password" id="loginPassword" class="form-control" placeholder="Enter your password" autocomplete="current-password" />
+                    <button type="button" class="btn btn-outline-secondary" onclick="togglePwd('loginPassword', this)" aria-controls="loginPassword">Show</button>
+                </div>
+                <span asp-validation-for="Password" class="text-danger small"></span>
+            </div>
+
+            <div class="d-flex justify-content-end mb-4">
+                <a href="/forgot-password" class="small text-decoration-none fw-semibold">Forgot password?</a>
+            </div>
+
+            <button type="submit" class="btn btn-primary w-100">Sign in</button>
+        </form>
+    </section>
 </div>
 
 @section Scripts {

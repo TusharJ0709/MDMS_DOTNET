@@ -70,7 +70,6 @@ public sealed class AccountController(MdmsApiClient apiClient) : Controller
                 new AuthenticationToken { Name = "access_token", Value = auth.AccessToken }
             ]);
 
-            Response.Cookies.Delete(RoleSwitcherController.RoleCookieName);
 
             await HttpContext.SignInAsync(
                 CookieAuthenticationDefaults.AuthenticationScheme,
@@ -96,7 +95,6 @@ public sealed class AccountController(MdmsApiClient apiClient) : Controller
     public async Task<IActionResult> Logout()
     {
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-        Response.Cookies.Delete(RoleSwitcherController.RoleCookieName);
         return Redirect("/login");
     }
 
@@ -152,7 +150,6 @@ public sealed class AccountController(MdmsApiClient apiClient) : Controller
             if (User.Identity?.IsAuthenticated == true)
             {
                 await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-                Response.Cookies.Delete(RoleSwitcherController.RoleCookieName);
             }
             return RedirectToAction(nameof(PasswordUpdated));
         }

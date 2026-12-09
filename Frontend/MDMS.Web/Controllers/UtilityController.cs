@@ -5,7 +5,7 @@ namespace MDMS.Web.Controllers;
 public sealed class UtilityController : Controller
 {
     [HttpGet]
-    public IActionResult StatusCode(int code) => code == 404 ? View("NotFound") : View("ServerError");
+    public new IActionResult StatusCode(int code) => code == 404 ? View("NotFound") : View("ServerError");
 
     [HttpGet("/404")]
     public new IActionResult NotFound() => View();

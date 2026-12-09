@@ -24,7 +24,7 @@
     string ActiveClass(string ctrl, string act) =>
         string.Equals(currentController, ctrl, StringComparison.OrdinalIgnoreCase) &&
         string.Equals(currentAction, act, StringComparison.OrdinalIgnoreCase)
-            ? "active bg-primary text-white"
+            ? "active"
             : "link-body-emphasis";
 }
 <!DOCTYPE html>
@@ -42,22 +42,25 @@
         })();
     </script>
 </head>
-<body class="bg-body-tertiary d-flex flex-column min-vh-100">
+<body class="mdms-app-shell d-flex flex-column min-vh-100">
+    @if (!isAuthFlowPage)
+    {
     <!-- Top Shared Header -->
-    <header class="navbar navbar-expand-lg border-bottom bg-body sticky-top px-3 shadow-sm">
+    <header class="navbar navbar-expand-lg mdms-topbar sticky-top px-3 px-lg-4">
         <div class="d-flex align-items-center gap-2">
             @if (showAppShell)
             {
-                <button class="btn btn-outline-secondary d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#mdmsSidebar" aria-controls="mdmsSidebar">
-                    &#9776;
+                <button class="btn btn-outline-secondary d-lg-none mdms-menu-toggle" type="button" data-bs-toggle="offcanvas" data-bs-target="#mdmsSidebar" aria-controls="mdmsSidebar" aria-label="Open navigation">
+                    <svg class="mdms-ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
                 </button>
             }
-            <a class="navbar-brand fw-bold text-primary mb-0" asp-controller="Home" asp-action="Index">
-                &#9889; MDMS
+            <a class="navbar-brand mdms-brand mb-0" asp-controller="Home" asp-action="Index">
+                <span class="mdms-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 18V9m7 9V5m7 13v-6M3.5 18.5h17" /></svg></span>
+                <span>MDMS</span>
             </a>
             @if (showAppShell)
             {
-                <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle d-none d-sm-inline">
+                <span class="badge mdms-role-pill d-none d-sm-inline">
                     @RoleLabel(currentRole)
                 </span>
             }
@@ -65,16 +68,19 @@
 
         <div class="ms-auto d-flex align-items-center gap-2 gap-md-3">
             <!-- Light / Dark Theme Toggle -->
-            <button id="themeToggleBtn" type="button" class="btn btn-sm btn-outline-secondary" title="Toggle light/dark theme">
-                <span id="themeIcon">&#9790;</span>
+            <button id="themeToggleBtn" type="button" class="btn btn-sm btn-outline-secondary mdms-icon-button" title="Toggle light/dark theme" aria-label="Toggle light or dark theme">
+                <span id="themeIcon" aria-hidden="true">
+                    <svg id="themeSun" class="mdms-ui-icon d-none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5" /><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" /></svg>
+                    <svg id="themeMoon" class="mdms-ui-icon" viewBox="0 0 24 24"><path d="M20.2 15.2A8.4 8.4 0 0 1 8.8 3.8 8.5 8.5 0 1 0 20.2 15.2Z" /></svg>
+                </span>
             </button>
 
             @if (showAppShell)
             {
                 <!-- Dynamic Persisted Notification Bell Dropdown -->
                 <div class="dropdown">
-                    <button id="notifDropdownBtn" type="button" class="btn btn-sm btn-outline-secondary position-relative" data-bs-toggle="dropdown" aria-expanded="false" title="Notifications">
-                        &#128276;
+                    <button id="notifDropdownBtn" type="button" class="btn btn-sm btn-outline-secondary mdms-icon-button position-relative" data-bs-toggle="dropdown" aria-expanded="false" title="Notifications" aria-label="Notifications">
+                        <svg class="mdms-ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12h4" /></svg>
                         <span id="notifUnreadBadge" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none">
                             0
                             <span class="visually-hidden">unread notifications</span>
@@ -103,7 +109,7 @@
 
                 <!-- Shared Profile & Logout Menu -->
                 <div class="dropdown">
-                    <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                <button class="btn btn-sm btn-outline-secondary mdms-profile-button dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                         @displayName
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end">
@@ -125,20 +131,21 @@
             }
         </div>
     </header>
+    }
 
-    <div class="container-fluid flex-grow-1 d-flex flex-column">
-        <div class="row flex-grow-1">
+    <div class="container-fluid flex-grow-1 d-flex flex-column mdms-app-container">
+        <div class="row flex-grow-1 mdms-app-row">
             @if (showAppShell)
             {
                 <!-- Collapsible Role-Specific Sidebar -->
-                <nav id="mdmsSidebar" class="offcanvas-lg offcanvas-start col-lg-2 bg-body border-end p-3" tabindex="-1">
+                <nav id="mdmsSidebar" class="offcanvas-lg offcanvas-start col-lg-2 mdms-sidebar p-3 p-xl-4" tabindex="-1">
                     <div class="offcanvas-header d-lg-none border-bottom mb-3">
-                        <h5 class="offcanvas-title fw-bold text-primary">MDMS Navigation</h5>
+                        <h5 class="offcanvas-title fw-bold">MDMS Navigation</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#mdmsSidebar"></button>
                     </div>
 
                     <div class="offcanvas-body d-flex flex-column p-0">
-                        <small class="text-uppercase text-muted fw-semibold mb-2 px-2">@RoleLabel(currentRole) Menu</small>
+                        <small class="mdms-nav-label mb-2 px-2">WORKSPACE · @RoleLabel(currentRole)</small>
 
                         <ul class="nav nav-pills flex-column gap-1 mb-auto">
                             @if (currentRole == "EndUser")
@@ -206,7 +213,7 @@
                             }
                         </ul>
 
-                        <hr />
+                        <hr class="mdms-sidebar-divider" />
                         <ul class="nav nav-pills flex-column gap-1 small">
                             <li class="nav-item">
                                 <a class="nav-link py-1 @ActiveClass("Account", "ProfileSettings")" asp-controller="Account" asp-action="ProfileSettings">Profile &amp; Security</a>
@@ -217,7 +224,7 @@
             }
 
             <!-- Main Content Area -->
-            <main class="@(showAppShell ? "col-lg-10" : "col-12") px-4 py-4">
+            <main class="@(showAppShell ? "col-lg-10" : "col-12") mdms-main px-4 py-4 px-xl-5 @(isAuthFlowPage ? "mdms-auth-main" : "")">
                 @RenderBody()
             </main>
         </div>
@@ -229,9 +236,9 @@
     <script>
         (function () {
             const btn = document.getElementById('themeToggleBtn');
-            const icon = document.getElementById('themeIcon');
             function updateIcon(theme) {
-                if (icon) icon.innerHTML = theme === 'dark' ? '&#9728;' : '&#9790;';
+                document.getElementById('themeSun')?.classList.toggle('d-none', theme !== 'dark');
+                document.getElementById('themeMoon')?.classList.toggle('d-none', theme === 'dark');
             }
             updateIcon(document.documentElement.getAttribute('data-bs-theme'));
 

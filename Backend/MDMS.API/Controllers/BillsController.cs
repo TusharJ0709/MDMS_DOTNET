@@ -11,7 +11,6 @@ namespace MDMS.API.Controllers;
 public sealed class BillsController(
     IBillReadService billReadService,
     IMeterReadService meterReadService,
-    IOperationsCommandService operationsCommandService,
     IReportService reportService,
     ICurrentUserContext currentUser,
     IZoneScopeResolver zoneScope) : ControllerBase
@@ -100,14 +99,4 @@ public sealed class BillsController(
         return Ok(bill);
     }
 
-    [HttpPost("{id}/pay")]
-    public async Task<IActionResult> Pay(
-        string id,
-        [FromBody] PayBillRequestDto? request,
-        CancellationToken ct)
-    {
-        var result = await operationsCommandService.PayBillAsync(id, request?.PaymentReference, ct);
-        if (!result.Succeeded) return BadRequest(new { error = result.Error });
-        return Ok(result);
-    }
 }
