@@ -27,9 +27,7 @@ public sealed record GenerateBillResultDto(
     BillDto? Bill,
     AlertDto? GeneratedAlert = null);
 
-public sealed record MockPaymentRequestDto(
-    string MethodLabel,
-    bool SimulateFailure = false);
+public sealed record MockPaymentRequestDto(string MethodLabel);
 
 public sealed record MockPaymentResultDto(
     bool Succeeded,

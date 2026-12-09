@@ -20,7 +20,9 @@ public sealed record MeterReadingsResponseDto(
 
 public sealed record BillDto(
     string Id, string UserId, string MeterId, string Month, decimal Amount,
-    DateOnly DueDate, string Status, DateOnly? PaidOn);
+    DateOnly DueDate, string Status, DateOnly? PaidOn,
+    double OpeningReading = 0, double ClosingReading = 0, double Consumption = 0,
+    decimal TariffRate = 0, string BillingPeriod = "", string CalculationSummary = "");
 
 public sealed record PaymentTransactionDto(
     string Id, string BillId, string UserId, string MeterId, string ReferenceNumber,
@@ -53,7 +55,8 @@ public sealed record BillDetailsDto(
     string Id, string UserId, string MeterId, string Month, decimal Amount,
     DateOnly DueDate, string Status, DateOnly? PaidOn, IReadOnlyList<BillDayDto> DailyBreakdown,
     double OpeningReading = 0, double ClosingReading = 0, double Consumption = 0,
-    decimal TariffRate = 0, string BillingPeriod = "", IReadOnlyList<PaymentTransactionDto>? Payments = null);
+    decimal TariffRate = 0, string BillingPeriod = "", IReadOnlyList<PaymentTransactionDto>? Payments = null,
+    string CalculationSummary = "");
 
 public sealed record AlertDto(
     string Id, string ZoneId, string ZoneName, string MeterId,

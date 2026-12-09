@@ -38,7 +38,6 @@ public sealed class MockPaymentService(
               ?? request.MethodLabel.Trim();
 
         var reference = $"PAY-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
-        var succeeded = !request.SimulateFailure;
 
         var tx = new PaymentTransaction
         {
@@ -49,45 +48,42 @@ public sealed class MockPaymentService(
             ReferenceNumber = reference,
             Amount = bill.Amount,
             MethodLabel = method,
-            Status = succeeded ? "Succeeded" : "Failed",
-            FailureReason = succeeded ? null : "Simulated payment gateway failure.",
+            Status = "Succeeded",
+            FailureReason = null,
             CreatedAt = DateTime.UtcNow
         };
 
         db.PaymentTransactions.Add(tx);
 
-        if (succeeded)
-        {
-            bill.Status = "Paid";
-            bill.PaidOn = DateOnly.FromDateTime(DateTime.UtcNow);
+        bill.Status = "Paid";
+        bill.PaidOn = DateOnly.FromDateTime(DateTime.UtcNow);
 
-            db.Notifications.Add(new AppNotification
-            {
-                Id = $"ntf-{Guid.NewGuid().ToString("N")[..6]}",
-                UserId = bill.UserId,
-                Title = $"Payment Received — {bill.Month}",
-                Message = $"Bill {bill.Id} for ₹{bill.Amount:N2} via {method} ({reference}) succeeded on {bill.PaidOn:yyyy-MM-dd}.",
-                Type = "billing",
-                Read = false,
-                CreatedAt = DateTime.UtcNow
-            });
-        }
+        db.Notifications.Add(new AppNotification
+        {
+            Id = $"ntf-{Guid.NewGuid().ToString("N")[..6]}",
+            UserId = bill.UserId,
+            Title = $"Payment Received — {bill.Month}",
+            Message = $"Bill {bill.Id} for ₹{bill.Amount:N2} via {method} ({reference}) succeeded on {bill.PaidOn:yyyy-MM-dd}.",
+            Type = "billing",
+            Read = false,
+            CreatedAt = DateTime.UtcNow
+        });
 
         await db.SaveChangesAsync(ct);
         await auditLogger.LogAsync("MockPayment",
             $"Bill:{bill.Id} Method:{method} Ref:{reference} Status:{tx.Status}",
-            succeeded ? "Success" : "Failed", ct);
+            "Success", ct);
 
         var txDto = new PaymentTransactionDto(
             tx.Id, tx.BillId, tx.UserId, tx.MeterId, tx.ReferenceNumber,
             tx.Amount, tx.MethodLabel, tx.Status, tx.FailureReason, tx.CreatedAt);
 
         return new MockPaymentResultDto(
-            succeeded,
+            true,
             false,
             false,
             false,
-            tx.FailureReason,
+            null,
             txDto,
             bill.Status,
             bill.PaidOn);

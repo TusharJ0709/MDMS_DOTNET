@@ -95,15 +95,14 @@ public sealed class Phase3Sprint1Tests
         var scope = new ZoneScopeResolver(db, owner);
         var svc = new MockPaymentService(db, owner, scope, new StubAuditLogger());
 
-        var fail = await svc.ProcessMockPaymentAsync("BILL-1", new MockPaymentRequestDto("UPI", SimulateFailure: true));
-        Assert.False(fail.Succeeded);
-        Assert.Equal("Failed", fail.Transaction!.Status);
-        Assert.Equal("Unpaid", (await db.Bills.FindAsync("BILL-1"))!.Status);
-
-        var ok = await svc.ProcessMockPaymentAsync("BILL-1", new MockPaymentRequestDto("Card", SimulateFailure: false));
+        var ok = await svc.ProcessMockPaymentAsync("BILL-1", new MockPaymentRequestDto("Card"));
         Assert.True(ok.Succeeded);
         Assert.Equal("Succeeded", ok.Transaction!.Status);
         Assert.Equal("Paid", (await db.Bills.FindAsync("BILL-1"))!.Status);
-        Assert.Equal(2, db.PaymentTransactions.Count());
+
+        var alreadyPaid = await svc.ProcessMockPaymentAsync("BILL-1", new MockPaymentRequestDto("UPI"));
+        Assert.False(alreadyPaid.Succeeded);
+        Assert.True(alreadyPaid.IsConflict);
+        Assert.Single(db.PaymentTransactions);
     }
 }

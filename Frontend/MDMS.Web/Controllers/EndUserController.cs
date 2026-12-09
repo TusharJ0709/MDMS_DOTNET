@@ -227,13 +227,12 @@ public sealed class EndUserController(MdmsApiClient api) : Controller
     public async Task<IActionResult> PayBill(
         string billId,
         string? methodLabel = "UPI",
-        bool simulateFailure = false,
         bool returnToDetails = false,
         CancellationToken ct = default)
     {
         try
         {
-            var (ok, err, result) = await api.MockPayBillAsync(billId, methodLabel ?? "UPI", simulateFailure, ct);
+            var (ok, err, result) = await api.MockPayBillAsync(billId, methodLabel ?? "UPI", ct);
             var txRef = result?.Transaction?.ReferenceNumber;
             if (ok)
             {

@@ -34,6 +34,7 @@ public static class DbSeeder
         if (await db.Zones.AnyAsync())
         {
             logger.LogInformation("Database already has data - seeding skipped.");
+            await BackfillSeededBillsAsync(db, logger);
             return;
         }
 
@@ -79,5 +80,37 @@ public static class DbSeeder
 
         var rows = await db.SaveChangesAsync();
         logger.LogInformation("Seeded {Rows} rows from {Path}.", rows, jsonPath);
+        await BackfillSeededBillsAsync(db, logger);
+    }
+
+    public static async Task BackfillSeededBillsAsync(ApplicationDbContext db, ILogger logger)
+    {
+        const decimal defaultTariff = 5.0m;
+        var legacyBills = await db.Bills
+            .Where(b => b.Amount > 0 && (b.TariffRate <= 0 || b.Consumption <= 0 || b.ClosingReading <= 0))
+            .ToListAsync();
+
+        if (legacyBills.Count == 0)
+            return;
+
+        foreach (var b in legacyBills)
+        {
+            var tariff = b.TariffRate > 0 ? b.TariffRate : defaultTariff;
+            var consumption = b.Consumption > 0
+                ? b.Consumption
+                : Math.Round((double)(b.Amount / tariff), 2, MidpointRounding.AwayFromZero);
+            var closing = b.ClosingReading > 0
+                ? b.ClosingReading
+                : Math.Round(b.OpeningReading + consumption, 2, MidpointRounding.AwayFromZero);
+
+            b.TariffRate = tariff;
+            b.Consumption = consumption;
+            b.ClosingReading = closing;
+            if (string.IsNullOrWhiteSpace(b.BillingPeriod))
+                b.BillingPeriod = b.Month;
+        }
+
+        await db.SaveChangesAsync();
+        logger.LogInformation("Backfilled calculation breakdown for {Count} seeded/legacy bill(s).", legacyBills.Count);
     }
 }

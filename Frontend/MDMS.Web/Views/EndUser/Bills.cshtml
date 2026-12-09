@@ -85,7 +85,13 @@ else
                                         data-bill-id="@b.Id"
                                         data-bill-month="@b.Month"
                                         data-bill-meter="@b.MeterId"
-                                        data-bill-amount="@b.Amount.ToString("N2")">
+                                        data-bill-amount="@b.Amount.ToString("N2")"
+                                        data-bill-opening="@b.OpeningReading.ToString("N2")"
+                                        data-bill-closing="@b.ClosingReading.ToString("N2")"
+                                        data-bill-consumption="@b.Consumption.ToString("N2")"
+                                        data-bill-tariff="@b.TariffRate.ToString("N2")"
+                                        data-bill-period="@(string.IsNullOrWhiteSpace(b.BillingPeriod) ? b.Month : b.BillingPeriod)"
+                                        data-bill-formula="@b.CalculationSummary">
                                     Pay
                                 </button>
                             }
@@ -106,18 +112,26 @@ else
                 <div class="modal-header"><h5 class="modal-title">Pay Electricity Bill</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
                 <div class="modal-body">
                     <p class="mb-2">Confirm payment for <strong id="payBillMonth"></strong> (Meter <span class="font-monospace" id="payBillMeter"></span>):</p>
-                    <div class="fs-4 fw-bold text-primary mb-3">₹<span id="payBillAmount"></span></div>
-                    <div class="mb-3">
+                    <div class="table-responsive border rounded mb-3">
+                        <table class="table table-sm mb-0 small">
+                            <tbody>
+                                <tr><th class="text-muted">Meter &amp; Period</th><td id="payBillPeriod" class="text-end fw-semibold"></td></tr>
+                                <tr><th class="text-muted">Opening Reading</th><td id="payBillOpening" class="text-end font-monospace"></td></tr>
+                                <tr><th class="text-muted">Closing Reading</th><td id="payBillClosing" class="text-end font-monospace"></td></tr>
+                                <tr><th class="text-muted">Net Consumption</th><td id="payBillConsumption" class="text-end font-monospace"></td></tr>
+                                <tr><th class="text-muted">Fixed Tariff Rate</th><td id="payBillTariff" class="text-end font-monospace"></td></tr>
+                                <tr class="table-active"><th>Total Payable</th><td class="text-end fw-bold text-primary">INR <span id="payBillAmount"></span></td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div id="payBillFormula" class="small text-muted mb-3"></div>
+                    <div class="mb-2">
                         <label class="form-label">Payment Method</label>
                         <select name="methodLabel" class="form-select">
                             <option value="UPI">UPI</option>
                             <option value="Card">Card</option>
                             <option value="Net Banking">Net Banking</option>
                         </select>
-                    </div>
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" name="simulateFailure" value="true" id="simFailBillsCheck" />
-                        <label class="form-check-label small text-muted" for="simFailBillsCheck">Simulate Gateway Failure (Demo Testing)</label>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -136,7 +150,20 @@ else
                     const b = e.relatedTarget;
                     document.getElementById('payBillId').value = b.getAttribute('data-bill-id') || '';
                     document.getElementById('payBillMonth').textContent = b.getAttribute('data-bill-month') || '';
-                    document.getElementById('payBillMeter').textContent = b.getAttribute('data-bill-meter') || '';
+                    const meter = b.getAttribute('data-bill-meter') || '';
+                    const period = b.getAttribute('data-bill-period') || '';
+                    const opening = b.getAttribute('data-bill-opening') || '0.00';
+                    const closing = b.getAttribute('data-bill-closing') || '0.00';
+                    const consumption = b.getAttribute('data-bill-consumption') || '0.00';
+                    const tariff = b.getAttribute('data-bill-tariff') || '0.00';
+                    const formula = b.getAttribute('data-bill-formula') || '';
+                    document.getElementById('payBillMeter').textContent = meter;
+                    document.getElementById('payBillPeriod').textContent = meter + ' (' + period + ')';
+                    document.getElementById('payBillOpening').textContent = opening + ' kWh';
+                    document.getElementById('payBillClosing').textContent = closing + ' kWh';
+                    document.getElementById('payBillConsumption').textContent = closing + ' - ' + opening + ' = ' + consumption + ' kWh';
+                    document.getElementById('payBillTariff').textContent = 'INR ' + tariff + ' / kWh';
+                    document.getElementById('payBillFormula').textContent = formula;
                     document.getElementById('payBillAmount').textContent = b.getAttribute('data-bill-amount') || '';
                 });
             }

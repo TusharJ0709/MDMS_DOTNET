@@ -455,10 +455,10 @@ public sealed class MdmsApiClient(HttpClient http)
     }
 
     public async Task<(bool Ok, string? Error, MockPaymentResultDto? Result)> MockPayBillAsync(
-        string billId, string methodLabel, bool simulateFailure = false, CancellationToken ct = default)
+        string billId, string methodLabel, CancellationToken ct = default)
     {
         using var response = await _http.PostAsJsonAsync($"api/bills/{Uri.EscapeDataString(billId)}/payments/mock",
-            new { MethodLabel = methodLabel, SimulateFailure = simulateFailure }, ct);
+            new { MethodLabel = methodLabel }, ct);
         if (response.IsSuccessStatusCode)
         {
             var res = await response.Content.ReadFromJsonAsync<MockPaymentResultDto>(cancellationToken: ct);

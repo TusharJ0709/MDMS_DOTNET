@@ -8,7 +8,13 @@ public sealed record BillDto(
     decimal Amount,
     DateOnly DueDate,
     string Status,
-    DateOnly? PaidOn);
+    DateOnly? PaidOn,
+    double OpeningReading = 0,
+    double ClosingReading = 0,
+    double Consumption = 0,
+    decimal TariffRate = 0,
+    string BillingPeriod = "",
+    string CalculationSummary = "");
 
 public sealed record BillDayDto(
     string Id,
@@ -32,4 +38,5 @@ public sealed record BillDetailsDto(
     double Consumption = 0,
     decimal TariffRate = 0,
     string BillingPeriod = "",
-    IReadOnlyList<PaymentTransactionDto>? Payments = null);
+    IReadOnlyList<PaymentTransactionDto>? Payments = null,
+    string CalculationSummary = "");

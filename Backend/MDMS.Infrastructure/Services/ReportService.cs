@@ -307,17 +307,32 @@ public sealed class ReportService(
         }
 
         var customer = await db.AppUsers.AsNoTracking().FirstOrDefaultAsync(u => u.Id == bill.UserId, ct);
+        var latestPayment = await db.PaymentTransactions.AsNoTracking()
+            .Where(t => t.BillId == bill.Id && t.Status == "Succeeded")
+            .OrderByDescending(t => t.CreatedAt)
+            .FirstOrDefaultAsync(ct);
         var days = await db.BillDays.AsNoTracking()
             .Where(d => d.BillId == bill.Id)
             .OrderBy(d => d.Date)
             .ToListAsync(ct);
 
+        var period = string.IsNullOrWhiteSpace(bill.BillingPeriod) ? bill.Month : bill.BillingPeriod;
+        var tariff = bill.TariffRate > 0 ? bill.TariffRate : 5.0m;
+        var consumption = bill.Consumption > 0
+            ? bill.Consumption
+            : (bill.Amount > 0 && tariff > 0 ? Math.Round((double)(bill.Amount / tariff), 2, MidpointRounding.AwayFromZero) : 0);
+        var opening = bill.OpeningReading;
+        var closing = bill.ClosingReading > 0
+            ? bill.ClosingReading
+            : (consumption > 0 ? Math.Round(opening + consumption, 2, MidpointRounding.AwayFromZero) : 0);
+
         var meta = new List<string>
         {
-            $"Bill ID: {bill.Id} | Billing Month: {bill.Month} | Status: {bill.Status}",
+            $"Bill / Receipt ID: {bill.Id} | Billing Period: {period} | Payment Status: {bill.Status}",
             $"Customer: {customer?.Name ?? bill.UserId} ({customer?.Email ?? ""})",
-            $"Meter: {bill.MeterId} | Zone: {meter?.ZoneName ?? "N/A"} | Tariff: {meter?.TariffCategory ?? "N/A"}",
-            $"Due Date: {bill.DueDate:yyyy-MM-dd} | Paid On: {(bill.PaidOn.HasValue ? bill.PaidOn.Value.ToString("yyyy-MM-dd") : "Unpaid")} | Generated UTC: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss}"
+            $"Meter: {bill.MeterId} | Zone: {meter?.ZoneName ?? "N/A"} | Tariff Category: {meter?.TariffCategory ?? "N/A"}",
+            $"Transaction Ref: {latestPayment?.ReferenceNumber ?? "N/A"} | Method: {latestPayment?.MethodLabel ?? "N/A"} | Paid At: {(latestPayment is not null ? latestPayment.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss") + " UTC" : (bill.PaidOn.HasValue ? bill.PaidOn.Value.ToString("yyyy-MM-dd") : "Unpaid"))}",
+            $"Billing Calculation Breakdown -> Opening: {opening:N2} kWh | Closing: {closing:N2} kWh | Consumption: {consumption:N2} kWh | Fixed Tariff: INR {tariff:N2}/kWh"
         };
 
         var rows = days.Select(d => (IReadOnlyList<string>)
@@ -330,12 +345,12 @@ public sealed class ReportService(
 
         if (rows.Count == 0)
         {
-            rows.Add(["Summary", "-", "-", $"INR {bill.Amount:N2}"]);
+            rows.Add(["Period Summary", $"{closing:N2}", $"{consumption:N2} kWh", $"INR {bill.Amount:N2}"]);
         }
 
         var footer = new List<string>
         {
-            $"Total Billed Amount: INR {bill.Amount:N2} (Stored bill data; no recalculation applied)"
+            $"Final Amount Charged: INR {bill.Amount:N2} ({consumption:N2} kWh x INR {tariff:N2} / kWh)"
         };
 
         var pdf = SimplePdfBuilder.BuildTableReport(

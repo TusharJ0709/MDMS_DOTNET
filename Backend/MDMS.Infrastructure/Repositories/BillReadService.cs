@@ -1,11 +1,13 @@
+using System.Globalization;
 using MDMS.Application.DTOs;
 using MDMS.Application.Interfaces;
 using MDMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace MDMS.Infrastructure.Repositories;
 
-public sealed class BillReadService(ApplicationDbContext db) : IBillReadService
+public sealed class BillReadService(ApplicationDbContext db, IConfiguration? config = null) : IBillReadService
 {
     public async Task<IReadOnlyList<BillDto>> GetBillsAsync(
         string? userId = null,
@@ -24,18 +26,11 @@ public sealed class BillReadService(ApplicationDbContext db) : IBillReadService
         if (!string.IsNullOrWhiteSpace(status))
             query = query.Where(b => b.Status.ToLower() == status.Trim().ToLower());
 
-        return await query
+        var rows = await query
             .OrderByDescending(b => b.Month)
-            .Select(b => new BillDto(
-                b.Id,
-                b.UserId,
-                b.MeterId,
-                b.Month,
-                b.Amount,
-                b.DueDate,
-                b.Status,
-                b.PaidOn))
             .ToListAsync(cancellationToken);
+
+        return rows.Select(MapBillDto).ToList();
     }
 
     public async Task<PagedResultDto<BillDto>> GetBillsPagedAsync(
@@ -97,20 +92,12 @@ public sealed class BillReadService(ApplicationDbContext db) : IBillReadService
             _ => asc ? query.OrderBy(b => b.Month) : query.OrderByDescending(b => b.Month)
         };
 
-        var items = await query
+        var rows = await query
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(b => new BillDto(
-                b.Id,
-                b.UserId,
-                b.MeterId,
-                b.Month,
-                b.Amount,
-                b.DueDate,
-                b.Status,
-                b.PaidOn))
             .ToListAsync(cancellationToken);
 
+        var items = rows.Select(MapBillDto).ToList();
         return new PagedResultDto<BillDto>(items, page, pageSize, totalCount);
     }
 
@@ -146,6 +133,7 @@ public sealed class BillReadService(ApplicationDbContext db) : IBillReadService
                 t.Amount, t.MethodLabel, t.Status, t.FailureReason, t.CreatedAt))
             .ToListAsync(cancellationToken);
 
+        var (opening, closing, consumption, tariff, period, formula) = ResolveBreakdown(bill);
         return new BillDetailsDto(
             bill.Id,
             bill.UserId,
@@ -156,11 +144,55 @@ public sealed class BillReadService(ApplicationDbContext db) : IBillReadService
             bill.Status,
             bill.PaidOn,
             dailyBreakdown,
-            bill.OpeningReading,
-            bill.ClosingReading,
-            bill.Consumption,
-            bill.TariffRate,
-            string.IsNullOrWhiteSpace(bill.BillingPeriod) ? bill.Month : bill.BillingPeriod,
-            payments);
+            opening,
+            closing,
+            consumption,
+            tariff,
+            period,
+            payments,
+            formula);
+    }
+
+    private BillDto MapBillDto(MDMS.Domain.Entities.Bill b)
+    {
+        var (opening, closing, consumption, tariff, period, formula) = ResolveBreakdown(b);
+        return new(
+            b.Id,
+            b.UserId,
+            b.MeterId,
+            b.Month,
+            b.Amount,
+            b.DueDate,
+            b.Status,
+            b.PaidOn,
+            opening,
+            closing,
+            consumption,
+            tariff,
+            period,
+            formula);
+    }
+
+    private (double Opening, double Closing, double Consumption, decimal Tariff, string Period, string Summary) ResolveBreakdown(MDMS.Domain.Entities.Bill b)
+    {
+        var configuredTariff = config is not null &&
+            decimal.TryParse(config["Billing:FixedTariffPerKwh"], NumberStyles.Any, CultureInfo.InvariantCulture, out var rate) &&
+            rate > 0
+                ? rate
+                : 5.0m;
+
+        var tariff = b.TariffRate > 0 ? b.TariffRate : configuredTariff;
+        var consumption = b.Consumption > 0
+            ? b.Consumption
+            : (b.Amount > 0 && tariff > 0
+                ? Math.Round((double)(b.Amount / tariff), 2, MidpointRounding.AwayFromZero)
+                : 0);
+        var opening = b.OpeningReading;
+        var closing = b.ClosingReading > 0
+            ? b.ClosingReading
+            : (consumption > 0 ? Math.Round(opening + consumption, 2, MidpointRounding.AwayFromZero) : 0);
+        var period = string.IsNullOrWhiteSpace(b.BillingPeriod) ? b.Month : b.BillingPeriod;
+        var summary = $"{consumption:N2} kWh x INR {tariff:N2} / kWh = INR {b.Amount:N2}";
+        return (opening, closing, consumption, tariff, period, summary);
     }
 }
