@@ -1,9 +1,10 @@
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:17
+    pull_policy: if_not_present
     container_name: mdms-postgres
     environment:
-      POSTGRES_DB: mdms_db
+      POSTGRES_DB: mdmsdb
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
     ports:
@@ -11,7 +12,7 @@ services:
     volumes:
       - mdms_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d mdms_db"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d mdmsdb"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -19,11 +20,12 @@ services:
       - mdms-network
 
   rabbitmq:
-    image: rabbitmq:3-management-alpine
+    image: rabbitmq:4-management
+    pull_policy: if_not_present
     container_name: mdms-rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: guest
-      RABBITMQ_DEFAULT_PASS: guest
+      RABBITMQ_DEFAULT_PASS: guest123
     ports:
       - "5672:5672"
       - "15672:15672"
@@ -47,10 +49,12 @@ services:
         condition: service_healthy
     ports:
       - "5084:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: http://+:8080
-      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=mdms_db;Username=postgres;Password=postgres
+      ConnectionStrings__DefaultConnection: Host=ep-little-term-bie88wpy.c-5.ap-southeast-1.aws.neon.tech;Port=5432;Database=neondb;Username=neondb_owner;Password=npg_PJF4hn1wNkjX;SSL Mode=Require;Channel Binding=Require
       Jwt__Key: MdmsDockerComposeSigningKeyAtLeast32CharsLong!
       Jwt__Issuer: MDMS.API
       Jwt__Audience: MDMS.Web
@@ -63,10 +67,14 @@ services:
       RabbitMq__HostName: rabbitmq
       RabbitMq__Port: "5672"
       RabbitMq__UserName: guest
-      RabbitMq__Password: guest
+      RabbitMq__Password: guest123
       RabbitMq__ExchangeName: mdms.commands.exchange
       RabbitMq__QueueName: mdms.meter.commands
       RabbitMq__RoutingKey: meter.command
+      Smtp__Host: host.docker.internal
+      Smtp__Port: "2525"
+      Smtp__Sender: noreply@mdms.local
+      Smtp__EnableSsl: "false"
     networks:
       - mdms-network
 
@@ -82,14 +90,18 @@ services:
         condition: service_healthy
     environment:
       DOTNET_ENVIRONMENT: Development
-      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=mdms_db;Username=postgres;Password=postgres
+      ConnectionStrings__DefaultConnection: Host=ep-little-term-bie88wpy.c-5.ap-southeast-1.aws.neon.tech;Port=5432;Database=neondb;Username=neondb_owner;Password=npg_PJF4hn1wNkjX;SSL Mode=Require;Channel Binding=Require
       RabbitMq__HostName: rabbitmq
       RabbitMq__Port: "5672"
       RabbitMq__UserName: guest
-      RabbitMq__Password: guest
+      RabbitMq__Password: guest123
       RabbitMq__ExchangeName: mdms.commands.exchange
       RabbitMq__QueueName: mdms.meter.commands
       RabbitMq__RoutingKey: meter.command
+      Smtp__Host: host.docker.internal
+      Smtp__Port: "2525"
+      Smtp__Sender: noreply@mdms.local
+      Smtp__EnableSsl: "false"
     networks:
       - mdms-network
 

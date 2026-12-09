@@ -115,7 +115,7 @@ docker compose up --build
 
 - **Web UI:** `http://localhost:5095`
 - **Backend API / Swagger:** `http://localhost:5084/swagger`
-- **RabbitMQ Management UI:** `http://localhost:15672` (`guest` / `guest`)
+- **RabbitMQ Management UI:** `http://localhost:15672` (`guest` / `guest123`)
 
 Stop and remove containers:
 ```powershell
@@ -137,7 +137,7 @@ docker compose down
 |---|---|---|
 | `mdms-api`, `mdms-worker` | `ConnectionStrings__DefaultConnection` | `Host=postgres;Port=5432;Database=mdms_db;Username=postgres;Password=postgres` |
 | `mdms-api`, `mdms-worker` | `RabbitMq__HostName` / `RabbitMq__Port` | `rabbitmq` / `5672` |
-| `mdms-api`, `mdms-worker` | `RabbitMq__UserName` / `RabbitMq__Password` | `guest` / `guest` |
+| `mdms-api`, `mdms-worker` | `RabbitMq__UserName` / `RabbitMq__Password` | `guest` / `guest123` |
 | `mdms-api` | `Jwt__Key` | Strong ≥32-char signing key |
 | `mdms-api` | `Jwt__AccessTokenMinutes` / `Jwt__RefreshTokenDays` | `15` / `7` |
 | `mdms-api` | `Billing__FixedTariffPerKwh` / `Alerts__HighConsumptionThresholdKwh` | `5.0` / `200.0` |
